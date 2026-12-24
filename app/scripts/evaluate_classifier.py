@@ -25,7 +25,7 @@ from app.services.classifier.llm import (
     StubLLM,
     get_classifier_llm,
 )
-from app.services.classifier.masking import mask_payload
+from app.services.classifier.masking import mask_context
 from app.services.classifier.prompts import SYSTEM_PROMPT
 from app.services.classifier.validator import validate_classification
 
@@ -119,7 +119,7 @@ def evaluate_samples(
         expected = sample["expected"]
         text = sample["text"]
         context = build_context_from_text(db, company, text)
-        masked_context = mask_payload(context)
+        masked_context = mask_context(context)
         response = llm.classify(
             {"system": SYSTEM_PROMPT, "context": masked_context, "validation_errors": None}
         )

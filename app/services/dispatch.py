@@ -27,11 +27,13 @@ from app.models.enums import (
     CaseStatus,
     ManualReviewReason,
     MessageClass,
+    NotificationKind,
     RecommendedAction,
 )
 from app.services.audit import record_audit
 from app.services.bitrix_client import get_bitrix_client
 from app.services.manual_review import ensure_case_manual_review
+from app.services.notifications import get_or_create_notification
 from app.services.outbound import (
     enqueue_clarification_outbound,
     get_or_create_outbound,
@@ -44,6 +46,7 @@ from app.services.routing import (
     find_risk_manager,
     resolve_route,
 )
+from app.services.sla import add_working_minutes, get_working_hours
 
 logger = logging.getLogger("app.dispatch")
 
@@ -323,19 +326,45 @@ def _dispatch_create_task(
 
     rule = route.rule
     employee = route.employee
-    sla_due_at = route.sla_due_at or now
+    working_hours = get_working_hours(db)
+    sla_due_at = add_working_minutes(now, int(rule.sla_minutes or 0), working_hours)
     priority = route.priority if route.priority is not None else 1
     client = get_bitrix_client()
+    department_id = route.department.id if route.department is not None else rule.department_id
 
     reused = False
     if case.bitrix_task_id is not None:
         task_id = int(case.bitrix_task_id)
         reused = True
+        record_audit(
+            db,
+            "task_duplicate_prevented",
+            entity_type="task",
+            entity_id=str(task_id),
+            details={
+                "case_id": str(case.id),
+                "task_id": task_id,
+                "company_id": str(company.id),
+                "source": "case_bitrix_task_id",
+            },
+        )
     else:
         found_tasks = client.list_tasks({"UF_AI_CASE_ID": str(case.id)}, limit=10, offset=0)
         if found_tasks:
             task_id = int(found_tasks[0]["id"])
             reused = True
+            record_audit(
+                db,
+                "task_duplicate_prevented",
+                entity_type="task",
+                entity_id=str(task_id),
+                details={
+                    "case_id": str(case.id),
+                    "task_id": task_id,
+                    "company_id": str(company.id),
+                    "source": "uf_ai_case_id",
+                },
+            )
         else:
             tags = [
                 "ai-created",
@@ -391,6 +420,8 @@ def _dispatch_create_task(
     case.status = CaseStatus.transferred_to_crm
     case.transferred_at = now
     case.sla_due_at = sla_due_at
+    case.assignee_employee_id = employee.id
+    case.department_id = department_id
     db.flush()
 
     record_audit(
@@ -404,12 +435,39 @@ def _dispatch_create_task(
             "assignee_employee_id": str(employee.id),
             "assignee_bitrix_user_id": employee.bitrix_user_id,
             "rule_id": str(rule.id),
-            "department_id": str(rule.department_id),
+            "department_id": str(department_id),
             "sla_due_at": sla_due_at.isoformat(),
             "priority": priority,
             "reused": reused,
         },
     )
+
+    notification, notification_created = get_or_create_notification(
+        db,
+        case_id=case.id,
+        employee_id=employee.id,
+        kind=NotificationKind.assignee_notified,
+        payload={
+            "task_id": task_id,
+            "rule_id": str(rule.id),
+            "department_id": str(department_id),
+            "sla_due_at": sla_due_at.isoformat(),
+        },
+    )
+    if notification_created:
+        record_audit(
+            db,
+            "assignee_notified",
+            entity_type="case",
+            entity_id=str(case.id),
+            details={
+                "notification_id": str(notification.id),
+                "employee_id": str(employee.id),
+                "assignee_bitrix_user_id": employee.bitrix_user_id,
+                "task_id": task_id,
+                "kind": NotificationKind.assignee_notified.value,
+            },
+        )
 
     target = _chat_target(db, case, messages)
     if target is None:
@@ -623,6 +681,33 @@ def _dispatch_append(
                 "outbound_message_id": str(outbound.id),
             },
         )
+        repeat_employee_id = related.assignee_employee_id or case.assignee_employee_id
+        repeat_notification, repeat_created = get_or_create_notification(
+            db,
+            case_id=case.id,
+            employee_id=repeat_employee_id,
+            kind=NotificationKind.repeat_question,
+            payload={
+                "reason": "repeat_question",
+                "related_case_id": str(related.id),
+                "related_task_id": related.bitrix_task_id,
+                "bitrix_status": status_code,
+                "status_label": status_label,
+            },
+        )
+        if repeat_created:
+            record_audit(
+                db,
+                "repeat_question_created",
+                entity_type="case",
+                entity_id=str(case.id),
+                details={
+                    "notification_id": str(repeat_notification.id),
+                    "related_case_id": str(related.id),
+                    "employee_id": str(repeat_employee_id) if repeat_employee_id else None,
+                    "bitrix_status": status_code,
+                },
+            )
         return
 
     marker = f"[ai-case:{case.id}]"
@@ -654,6 +739,19 @@ def _dispatch_append(
         )
     else:
         logger.info("Комментарий %s уже существует у задачи %s", marker, related.bitrix_task_id)
+        record_audit(
+            db,
+            "comment_duplicate_prevented",
+            entity_type="task",
+            entity_id=str(related.bitrix_task_id),
+            details={
+                "case_id": str(case.id),
+                "related_case_id": str(related.id),
+                "task_id": related.bitrix_task_id,
+                "company_id": str(company.id),
+                "marker": marker,
+            },
+        )
     case.status = CaseStatus.closed
     case.closed_at = now
     case.result_action = "comment_added"
@@ -794,6 +892,25 @@ def _dispatch_escalate(
             payload={"reason": "claim_high_risk", **proposal},
             assigned_to=manager.id if manager is not None else None,
         )
+        notification, created = get_or_create_notification(
+            db,
+            case_id=case.id,
+            employee_id=manager.id if manager is not None else None,
+            kind=NotificationKind.quality_control,
+            payload={"reason": "claim", "manual_review_reason": "claim_high_risk"},
+        )
+        if created:
+            record_audit(
+                db,
+                "quality_control_created",
+                entity_type="case",
+                entity_id=str(case.id),
+                details={
+                    "notification_id": str(notification.id),
+                    "employee_id": str(manager.id) if manager is not None else None,
+                    "reason": "claim",
+                },
+            )
     else:
         _fail_manual(
             db,

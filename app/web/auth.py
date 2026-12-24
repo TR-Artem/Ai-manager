@@ -14,6 +14,7 @@ from app.db.session import get_db
 from app.models import AppUser, Case, Employee, InboundMessage, ManualReviewItem, OutboxMessage
 from app.models.enums import ManualReviewStatus, OutboxStatus
 from app.services.audit import record_audit
+from app.services.routing import global_automation_enabled
 from app.web.utils import (
     add_flash,
     check_csrf,
@@ -167,6 +168,7 @@ def dashboard(
             "stats": stats,
             "recent_errors": recent_errors,
             "recent_reviews": recent_reviews,
+            "automation_disabled": not global_automation_enabled(db),
             "user": user,
         },
     )

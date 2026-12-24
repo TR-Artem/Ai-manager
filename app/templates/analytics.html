@@ -1,0 +1,325 @@
+{% extends "base.html" %}
+
+{% block title %}AI-диспетчер · Аналитика{% endblock %}
+
+{% block content %}
+<header class="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div>
+        <h1 class="text-3xl font-bold">Аналитика</h1>
+        <p class="text-slate-500 mt-1">
+            Метрики обработки обращений за период
+            {% if metrics.period.default_applied %}
+            <span class="text-xs text-slate-400">(по умолчанию — последние 30 дней)</span>
+            {% endif %}
+        </p>
+    </div>
+    <div class="flex gap-2">
+        <a href="/analytics/export?format=csv{% if export_query %}&{{ export_query }}{% endif %}"
+           class="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm hover:bg-slate-700">
+            Выгрузить CSV
+        </a>
+        <a href="/analytics/export?format=xlsx{% if export_query %}&{{ export_query }}{% endif %}"
+           class="px-4 py-2 rounded-lg bg-emerald-700 text-white text-sm hover:bg-emerald-600">
+            Выгрузить XLSX
+        </a>
+    </div>
+</header>
+
+<form method="get" action="/analytics" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm mb-6">
+    <div class="grid gap-4 md:grid-cols-4 xl:grid-cols-7">
+        <label class="text-sm">
+            <span class="block text-slate-500 mb-1">С даты</span>
+            <input type="date" name="date_from" value="{{ filter_values.date_from }}"
+                   class="w-full rounded-lg border border-slate-300 px-3 py-2">
+        </label>
+        <label class="text-sm">
+            <span class="block text-slate-500 mb-1">По дату</span>
+            <input type="date" name="date_to" value="{{ filter_values.date_to }}"
+                   class="w-full rounded-lg border border-slate-300 px-3 py-2">
+        </label>
+        <label class="text-sm">
+            <span class="block text-slate-500 mb-1">Компания</span>
+            <select name="company_id" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                <option value="">Все</option>
+                {% for company in companies %}
+                <option value="{{ company.id }}" {% if filter_values.company_id == company.id|string %}selected{% endif %}>
+                    {{ company.name }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="text-sm">
+            <span class="block text-slate-500 mb-1">Канал</span>
+            <select name="channel" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                <option value="">Все</option>
+                {% for channel_item in channels %}
+                <option value="{{ channel_item }}" {% if filter_values.channel == channel_item %}selected{% endif %}>
+                    {{ channel_item }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="text-sm">
+            <span class="block text-slate-500 mb-1">Отдел</span>
+            <select name="department_id" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                <option value="">Все</option>
+                {% for department in departments %}
+                <option value="{{ department.id }}" {% if filter_values.department_id == department.id|string %}selected{% endif %}>
+                    {{ department.name }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="text-sm">
+            <span class="block text-slate-500 mb-1">Категория</span>
+            <select name="category_id" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                <option value="">Все</option>
+                {% for category in categories %}
+                <option value="{{ category.id }}" {% if filter_values.category_id == category.id|string %}selected{% endif %}>
+                    {{ category.name }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="text-sm">
+            <span class="block text-slate-500 mb-1">Сотрудник</span>
+            <select name="employee_id" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                <option value="">Все</option>
+                {% for employee in employees %}
+                <option value="{{ employee.id }}" {% if filter_values.employee_id == employee.id|string %}selected{% endif %}>
+                    {{ employee.full_name }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+    </div>
+    <div class="mt-4 flex gap-3 items-center">
+        <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm hover:bg-blue-500">
+            Применить
+        </button>
+        <a href="/analytics" class="text-sm text-slate-500 hover:underline">Сбросить фильтры</a>
+        <span class="text-xs text-slate-400 ml-auto">
+            Период: {{ metrics.period.date_from or '—' }} — {{ metrics.period.date_to or '—' }}
+        </span>
+    </div>
+</form>
+
+<section class="grid gap-4 md:grid-cols-3 xl:grid-cols-6 mb-6">
+    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="text-sm text-slate-500">Входящие сообщения</div>
+        <div class="text-3xl font-bold mt-1">{{ metrics.inbound_messages.total }}</div>
+        <div class="text-xs text-slate-400 mt-1">
+            telegram: {{ metrics.inbound_messages.by_channel.telegram }},
+            max: {{ metrics.inbound_messages.by_channel.max }}
+        </div>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="text-sm text-slate-500">Распознанные обращения</div>
+        <div class="text-3xl font-bold mt-1">{{ metrics.recognized_cases }}</div>
+        <div class="text-xs text-slate-400 mt-1">без информационных/no_action</div>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="text-sm text-slate-500">Авто-обработано</div>
+        <div class="text-3xl font-bold mt-1">{{ metrics.auto_processed.count }}</div>
+        <div class="text-sm text-slate-500 mt-1">
+            {% if metrics.auto_processed.share is not none %}
+            {{ '%.1f'|format(metrics.auto_processed.share * 100) }}% от распознанных
+            {% else %}—{% endif %}
+        </div>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="text-sm text-slate-500">Передано в ручную проверку</div>
+        <div class="text-3xl font-bold mt-1">{{ metrics.transferred_to_tracker.count }}</div>
+        <div class="text-sm text-slate-500 mt-1">
+            {% if metrics.transferred_to_tracker.share is not none %}
+            {{ '%.1f'|format(metrics.transferred_to_tracker.share * 100) }}% от распознанных
+            {% else %}—{% endif %}
+        </div>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="text-sm text-slate-500">Предотвращено дублей</div>
+        <div class="text-3xl font-bold mt-1">{{ metrics.duplicates_prevented.total }}</div>
+        <div class="text-xs text-slate-400 mt-1">
+            webhook: {{ metrics.duplicates_prevented.by_action.webhook_duplicate }}
+        </div>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="text-sm text-slate-500">Дубли задач Bitrix</div>
+        <div class="text-3xl font-bold mt-1 {% if metrics.duplicates_created.value %}text-red-600{% endif %}">
+            {% if metrics.duplicates_created.available %}
+            {{ metrics.duplicates_created.value }}
+            {% else %}—{% endif %}
+        </div>
+        <div class="text-xs text-slate-400 mt-1">
+            {% if not metrics.duplicates_created.available %}Bitrix недоступен{% else %}норма — 0{% endif %}
+        </div>
+    </div>
+</section>
+
+<section class="grid gap-6 lg:grid-cols-2 mb-6">
+    <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="font-semibold mb-3">Точность (прокси по manual review)</h2>
+        <table class="w-full text-sm">
+            <tbody>
+                <tr class="border-b">
+                    <td class="py-2 text-slate-500">Классификация</td>
+                    <td class="py-2 font-medium">
+                        {% if metrics.classification_accuracy_proxy.value is not none %}
+                        {{ '%.1f'|format(metrics.classification_accuracy_proxy.value * 100) }}%
+                        {% else %}—{% endif %}
+                    </td>
+                    <td class="py-2 text-xs text-slate-400">
+                        решено: {{ metrics.classification_accuracy_proxy.resolved }},
+                        исправлено: {{ metrics.classification_accuracy_proxy.corrected }}
+                    </td>
+                </tr>
+                <tr>
+                    <td class="py-2 text-slate-500">Маршрутизация</td>
+                    <td class="py-2 font-medium">
+                        {% if metrics.routing_accuracy_proxy.value is not none %}
+                        {{ '%.1f'|format(metrics.routing_accuracy_proxy.value * 100) }}%
+                        {% else %}—{% endif %}
+                    </td>
+                    <td class="py-2 text-xs text-slate-400">
+                        решено: {{ metrics.routing_accuracy_proxy.resolved }},
+                        изменено: {{ metrics.routing_accuracy_proxy.corrected }}
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+        <p class="text-xs text-slate-400 mt-3">{{ metrics.classification_accuracy_proxy.note }}</p>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="font-semibold mb-3">Время до постановки задачи</h2>
+        {% if metrics.time_to_task.count %}
+        <div class="grid grid-cols-3 gap-3 text-sm">
+            <div>
+                <div class="text-slate-500">Среднее</div>
+                <div class="text-xl font-semibold">{{ metrics.time_to_task.avg_seconds }} с</div>
+            </div>
+            <div>
+                <div class="text-slate-500">Медиана</div>
+                <div class="text-xl font-semibold">{{ metrics.time_to_task.median_seconds }} с</div>
+            </div>
+            <div>
+                <div class="text-slate-500">p90</div>
+                <div class="text-xl font-semibold">{{ metrics.time_to_task.p90_seconds }} с</div>
+            </div>
+        </div>
+        <div class="text-xs text-slate-400 mt-3">Кейсов с данными: {{ metrics.time_to_task.count }}</div>
+        {% else %}
+        <p class="text-sm text-slate-500">Нет данных за выбранный период.</p>
+        {% endif %}
+    </div>
+</section>
+
+<section class="grid gap-6 lg:grid-cols-2 mb-6">
+    <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="font-semibold mb-3">Нагрузка по отделам</h2>
+        {% if metrics.workload.by_department %}
+        <table class="w-full text-sm">
+            <thead>
+                <tr class="text-left text-slate-500 border-b">
+                    <th class="py-2">Отдел</th>
+                    <th class="py-2 text-right">Обращений</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in metrics.workload.by_department %}
+                <tr class="border-b last:border-b-0">
+                    <td class="py-2">{{ item.name }}</td>
+                    <td class="py-2 text-right">{{ item.count }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="text-sm text-slate-500">Нет данных.</p>
+        {% endif %}
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="font-semibold mb-3">Нагрузка по сотрудникам</h2>
+        {% if metrics.workload.by_employee %}
+        <table class="w-full text-sm">
+            <thead>
+                <tr class="text-left text-slate-500 border-b">
+                    <th class="py-2">Сотрудник</th>
+                    <th class="py-2 text-right">Обращений</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in metrics.workload.by_employee %}
+                <tr class="border-b last:border-b-0">
+                    <td class="py-2">{{ item.name }}</td>
+                    <td class="py-2 text-right">{{ item.count }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="text-sm text-slate-500">Нет данных.</p>
+        {% endif %}
+    </div>
+</section>
+
+<section class="grid gap-6 lg:grid-cols-2">
+    <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="font-semibold mb-3">Нагрузка по компаниям</h2>
+        {% if metrics.workload.by_company %}
+        <table class="w-full text-sm">
+            <thead>
+                <tr class="text-left text-slate-500 border-b">
+                    <th class="py-2">Компания</th>
+                    <th class="py-2 text-right">Обращений</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in metrics.workload.by_company %}
+                <tr class="border-b last:border-b-0">
+                    <td class="py-2">{{ item.name }}</td>
+                    <td class="py-2 text-right">{{ item.count }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="text-sm text-slate-500">Нет данных.</p>
+        {% endif %}
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="font-semibold mb-3">Ошибки интеграций</h2>
+        <div class="grid grid-cols-2 gap-3 mb-4 text-sm">
+            <div class="rounded-lg bg-slate-50 p-3">
+                <div class="text-slate-500">Outbox dead</div>
+                <div class="text-2xl font-semibold">{{ metrics.integration_errors.outbox_dead }}</div>
+            </div>
+            <div class="rounded-lg bg-slate-50 p-3">
+                <div class="text-slate-500">Открытые integration_error</div>
+                <div class="text-2xl font-semibold">{{ metrics.integration_errors.open_integration_reviews }}</div>
+            </div>
+        </div>
+        {% if metrics.integration_errors.top_reasons %}
+        <table class="w-full text-sm">
+            <thead>
+                <tr class="text-left text-slate-500 border-b">
+                    <th class="py-2">Топик</th>
+                    <th class="py-2">Ошибка</th>
+                    <th class="py-2 text-right">Кол-во</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in metrics.integration_errors.top_reasons %}
+                <tr class="border-b last:border-b-0">
+                    <td class="py-2 pr-2">{{ item.topic }}</td>
+                    <td class="py-2 pr-2 text-slate-500 break-words">{{ item.error[:120] }}</td>
+                    <td class="py-2 text-right">{{ item.count }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="text-sm text-slate-500">Ошибок нет.</p>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

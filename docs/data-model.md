@@ -38,8 +38,11 @@
 - **cases** — обращения; `status`, `message_class`, `category_id/subcategory_id`,
   `summary`, `required_data/missing_data`, `urgency`, `confidence` (check 0..1),
   `recommended_action`, `related_case_id`, `ai_output`, `classifier_version`,
-  `bitrix_task_id` (уникален), `grouping_key`, SLA-времена; индексы по `company_id`,
-  `status`, `bitrix_task_id`.
+  `bitrix_task_id` (уникален), `grouping_key`, `assignee_employee_id` (nullable FK →
+  `employees`, SET NULL), `department_id` (nullable FK → `departments`, SET NULL),
+  SLA-времена (`first_message_at`, `transferred_at`, `sla_due_at`, `completed_at`,
+  `closed_at`), `result_action`, `result_sent_to_client_at`; индексы по
+  `company_id`, `status`, `bitrix_task_id`.
 - **case_messages** — связь обращения и входящих сообщений (`message_id` уникален).
 - **ai_runs** — прогоны LLM: `provider/model`, запрос (маскированный), ответ,
   распарсенный вывод, `is_valid`, `validation_errors`, `confidence`, токены, `latency_ms`.
@@ -48,7 +51,21 @@
 
 ### Системное
 
-- **system_settings** — настройки `key → value` (JSONB).
+- **system_settings** — настройки `key → value` (JSONB). Ключи этапа 4:
+  `working_hours` (`{"timezone":"Europe/Moscow","workdays":[1,2,3,4,5],"start":"09:00","end":"18:00","holidays":[]}`),
+  `sla_not_started_reminder_minutes` (30), `sla_approaching_percent` (80),
+  а также `automation_enabled`, `default_automation_mode`, пороги confidence, окно
+  группировки, `classifier_version`.
+- **notifications** (миграция `0003_sla_analytics`) — внутренние уведомления:
+  `id UUID PK`, `case_id UUID nullable FK → cases ON DELETE SET NULL`,
+  `employee_id UUID nullable FK → employees ON DELETE SET NULL`,
+  `kind varchar(64)` (`assignee_notified`, `reminder_not_started`, `sla_approaching`,
+  `sla_violated`, `manager_escalation`, `result_validation_failed`,
+  `result_awaits_sending`, `quality_control`, `repeat_question`, `other`),
+  `payload JSONB default {}`, `status varchar(32) default 'sent'`, `created_at`,
+  `sent_at`; индексы `(case_id, kind)`, `(employee_id)`, `(created_at)`.
+  Дедупликация по `(case_id, kind)` выполняется в сервисе
+  `app/services/notifications.py` (аудит `notification_created`/`notification_duplicate`).
 - **app_users** — пользователи веб-интерфейса: `username` (уникален),
   `password_hash` (PBKDF2), `role` (`admin`|`tracker`|`manager`), `employee_id`
   (nullable FK → employees, SET NULL), `is_active`.
@@ -85,6 +102,10 @@ erDiagram
     employees ||--o{ manual_review_items : "assigned/resolved"
     employees ||--o{ app_users : "linked"
     cases ||--o{ outbound_messages : "sends"
+    employees ||--o{ cases : "assignee"
+    departments ||--o{ cases : "department"
+    cases ||--o{ notifications : "notifies"
+    employees ||--o{ notifications : "recipient"
 ```
 
 ## Ключевые ограничения
@@ -98,6 +119,7 @@ erDiagram
 | cases | UNIQUE (bitrix_task_id); CHECK confidence ∈ [0,1] |
 | employees | UNIQUE (bitrix_user_id) |
 | categories / departments / message_templates | UNIQUE (code / name / code) |
+| notifications | индексы `(case_id, kind)`, `(employee_id)`, `(created_at)`; FK ON DELETE SET NULL |
 
 Циклический FK `departments.head_employee_id → employees.id` и
 `employees.department_id → departments.id` разрешён через `use_alter=True`

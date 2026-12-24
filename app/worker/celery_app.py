@@ -30,5 +30,9 @@ celery_app.conf.update(
             "task": "app.worker.tasks.recover_stuck_outbox",
             "schedule": settings.OUTBOX_RECOVERY_INTERVAL_SECONDS,
         },
+        "sla-and-sync": {
+            "task": "app.worker.tasks.run_sla_and_sync",
+            "schedule": float(settings.SLA_CHECK_INTERVAL_SECONDS),
+        },
     },
 )

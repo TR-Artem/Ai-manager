@@ -49,6 +49,7 @@ from app.services.bitrix_client import (
 from app.services.dispatch import dispatch_case
 from app.services.outbox import claim_pending, process_outbox_item
 from app.services.routing import find_routing_rule
+from app.services.sla import add_working_minutes, get_working_hours
 
 
 class FakeBitrixClient:
@@ -304,8 +305,11 @@ def test_create_task_full_fields_and_confirmation(seeded_db: Session, fake_bitri
     assert add_fields["PRIORITY"] == 1
     assert add_fields["DEADLINE"] == case.sla_due_at.isoformat()
     assert case.sla_due_at is not None
-    assert case.sla_due_at > case.transferred_at - timedelta(seconds=5)
-    assert case.sla_due_at <= datetime.now(UTC) + timedelta(minutes=121)
+    assert case.transferred_at is not None
+    expected_sla = add_working_minutes(case.transferred_at, 120, get_working_hours(seeded_db))
+    assert case.sla_due_at == expected_sla
+    assert case.assignee_employee_id is not None
+    assert case.department_id is not None
     assert "ООО Ромашка" in add_fields["TITLE"]
     assert "Клиент просит выставить счёт" in add_fields["TITLE"]
     assert len(add_fields["TITLE"]) <= 255

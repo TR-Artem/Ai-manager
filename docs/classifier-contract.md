@@ -189,9 +189,17 @@ JSON. Он не принимает решений о маршрутизации,
 
 ## Маскирование
 
-Перед отправкой в LLM и сохранением в `ai_runs.request_payload_masked` строки
-контекста маскируются (`app/services/classifier/masking.py`); исходные сообщения в БД
-не изменяются:
+Перед отправкой в LLM и сохранением в `ai_runs.request_payload_masked` контекст
+маскируется функцией `mask_context` (`app/services/classifier/masking.py`); исходные
+сообщения в БД не изменяются. Маскируется **только свободный текст**:
+`current_message.text`, текстовые поля `quote` (без `message_id`/`id`),
+`current_messages[].text`, `recent_messages[].text`, `summary`/`reason` и тексты
+`awaiting_case`/`related_cases`. Технические идентификаторы (`company.id`,
+`message_id`, `source_message_ids`, `related_case_id`, `quote.message_id`,
+`author.id`), коды категорий/подкатегорий, enum'ы, `required_data`/`missing_data` и
+таймстемпы не маскируются — это предотвращает порчу ID цифровыми регулярками.
+Общий рекурсивный хелпер `mask_payload` оставлен для произвольного JSON и в
+классификаторе не используется.
 
 | Данные | Маркер |
 | --- | --- |
@@ -303,7 +311,7 @@ LLM повторно вызывается с переданными ошибка
   `id`, `text`, `expected` (`message_class`, `category`, `subcategory`,
   `recommended_action`, опционально `missing_required`).
 - `python -m app.scripts.evaluate_classifier --mode stub|real`: использует демо-компанию
-  `romashka`, БД-справочники, не создаёт кейсы/сообщения; печатает JSON-отчёт
+  `romashka`, БД-справочники, `mask_context`, не создаёт кейсы/сообщения; печатает JSON-отчёт
   (accuracy по 4 полям, матрицы ошибок, калибровочные корзины `<0.70`, `0.70-0.90`,
   `>=0.90`, ошибки). Для `stub` требует accuracy ≥ 0.90 по классу и категории, иначе
   exit code 1. Для `real` нужны `LLM_API_KEY` и `LLM_MODEL`, иначе понятная ошибка.

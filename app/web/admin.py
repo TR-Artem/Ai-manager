@@ -32,6 +32,7 @@ from app.models import (
     SystemSetting,
 )
 from app.models.enums import AutomationMode, Channel, Urgency
+from app.services.routing import global_automation_enabled
 from app.web.utils import (
     add_flash,
     check_csrf,
@@ -2377,6 +2378,7 @@ def settings_page(
         action="/admin/settings",
         fields=_fields(_settings_defs(), values),
         cancel_url="/admin/companies",
+        extra={"automation_disabled": not global_automation_enabled(db)},
     )
 
 
@@ -2413,6 +2415,7 @@ async def settings_update(
             errors=errors,
             cancel_url="/admin/companies",
             status_code=400,
+            extra={"automation_disabled": not global_automation_enabled(db)},
         )
     updates = {
         "confidence_auto_threshold": (auto, "Порог confidence для автоматической обработки"),

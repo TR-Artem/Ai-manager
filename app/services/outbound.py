@@ -69,6 +69,21 @@ def get_or_create_outbound(
         select(OutboundMessage).where(OutboundMessage.idempotency_key == idempotency_key)
     )
     if existing is not None:
+        record_audit(
+            db,
+            "outbound_duplicate_prevented",
+            entity_type="outbound_message",
+            entity_id=str(existing.id),
+            details={
+                "outbound_message_id": str(existing.id),
+                "case_id": str(existing.case_id) if existing.case_id else None,
+                "company_id": str(case.company_id)
+                if case is not None and existing.case_id == case.id
+                else None,
+                "idempotency_key": idempotency_key,
+                "source": "idempotency_key",
+            },
+        )
         return existing
     channel_value = channel if isinstance(channel, Channel) else Channel(str(channel))
     outbound = OutboundMessage(
@@ -131,6 +146,18 @@ def send_outbound_message(db: Session, outbound_message_id: uuid.UUID | str) -> 
         return
     if outbound.status == "sent":
         logger.info("outbound_message %s уже отправлен, пропускаю", outbound.id)
+        record_audit(
+            db,
+            "outbound_duplicate_prevented",
+            entity_type="outbound_message",
+            entity_id=str(outbound.id),
+            details={
+                "outbound_message_id": str(outbound.id),
+                "case_id": str(outbound.case_id) if outbound.case_id else None,
+                "idempotency_key": outbound.idempotency_key,
+                "source": "already_sent",
+            },
+        )
         return
 
     result = wazzup_client.send_message(
@@ -146,10 +173,23 @@ def send_outbound_message(db: Session, outbound_message_id: uuid.UUID | str) -> 
     outbound.external_message_id = str(external_message_id) if external_message_id else None
     outbound.sent_at = now
     outbound.error = None
-    if outbound.case_id is not None:
-        case = db.get(Case, outbound.case_id)
-        if case is not None and case.result_action in {"status_reported", "comment_added"}:
-            case.result_sent_to_client_at = now
+    case = db.get(Case, outbound.case_id) if outbound.case_id is not None else None
+    if case is not None and case.result_action in {"status_reported", "comment_added"}:
+        case.result_sent_to_client_at = now
+    if isinstance(result, dict) and result.get("status") == "duplicate":
+        record_audit(
+            db,
+            "outbound_duplicate_prevented",
+            entity_type="outbound_message",
+            entity_id=str(outbound.id),
+            details={
+                "outbound_message_id": str(outbound.id),
+                "case_id": str(outbound.case_id) if outbound.case_id else None,
+                "company_id": str(case.company_id) if case is not None else None,
+                "idempotency_key": outbound.idempotency_key,
+                "source": "wazzup_duplicate",
+            },
+        )
     record_audit(
         db,
         "outbound_sent",

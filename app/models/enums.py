@@ -103,6 +103,19 @@ class MessageDirection(StrEnum):
     system = "system"
 
 
+class NotificationKind(StrEnum):
+    assignee_notified = "assignee_notified"
+    reminder_not_started = "reminder_not_started"
+    sla_approaching = "sla_approaching"
+    sla_violated = "sla_violated"
+    manager_escalation = "manager_escalation"
+    result_validation_failed = "result_validation_failed"
+    result_awaits_sending = "result_awaits_sending"
+    quality_control = "quality_control"
+    repeat_question = "repeat_question"
+    other = "other"
+
+
 def sa_enum(enum_cls: type[Enum], name: str, **kwargs: Any) -> SAEnum:
     """Создать нативный Postgres-enum из Python-enum.
 

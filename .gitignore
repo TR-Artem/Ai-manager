@@ -20,6 +20,8 @@ htmlcov/
 
 # Docker volumes / runtime
 pgdata/
+backups/
+exports/
 *.log
 
 # IDE / OS

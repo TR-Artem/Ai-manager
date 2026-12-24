@@ -193,6 +193,64 @@
     среднее confidence валидных элементов (или `None`, если их нет); режим/порог
     применяется к каждому элементу отдельно.
 
+## Решения этапа 4
+
+1. **SLA по рабочим часам.** `working_hours` хранится в `system_settings` (по
+   умолчанию Europe/Moscow, пн–пт 09:00–18:00, `holidays=[]`); `add_working_minutes`
+   переносит остаток на следующий рабочий интервал, старт вне окна/в выходной/
+   праздник начинает отсчёт с ближайшего рабочего окна. `get_working_hours` при
+   битом значении логирует предупреждение и возвращает дефолт.
+2. **SLA-настройки.** `sla_not_started_reminder_minutes=30`,
+   `sla_approaching_percent=80` (system_settings с fallback на
+   `TASK_NOT_STARTED_REMINDER_MINUTES`/`SLA_APPROACHING_PERCENT`); интервал beat —
+   `SLA_CHECK_INTERVAL_SECONDS=60`.
+3. **Подтверждение результата.** Допустимые коды `UF_RESULT_ACTION`:
+   `prepared`, `sent`, `signed`, `provided` (русские подписи — только в UI/описании,
+   в поле — фиксированные коды). Без валидного кода кейс остаётся `in_progress` +
+   `result_validation_failed`; с валидным — `done`; с истинным
+   `UF_RESULT_SENT_TO_CLIENT` — `closed` и `result_sent_to_client_at`; без флага —
+   `done` + одно `result_awaits_sending`.
+4. **Напоминания.** `sla_approaching` отправляется только пока срок не нарушен
+   (`now <= sla_due_at`), чтобы после нарушения не дублировать его вместе с
+   `sla_violated`. Все уведомления дедуплицируются по `(case_id, kind)`; повторный
+   SLA-прогон не создаёт новых уведомлений и не повторяет аудит переходов.
+5. **Получатели уведомлений.** Исполнитель берётся из `cases.assignee_employee_id`,
+   при отсутствии — по `responsibleId` задачи Bitrix24 или основному/резервному из
+   правила; иначе событие только пишется в аудит. Руководитель для
+   `manager_escalation`/`quality_control`: `department.head_employee_id` отдела
+   кейса/правила, fallback — активный сотрудник `role=manager` (приоритет 103).
+6. **Аналитика: трактовки метрик.** `recognized_cases` исключает
+   `message_class=informational` и `recommended_action=no_action`;
+   `auto_processed` — recognized-кейсы в `transferred_to_crm/in_progress/done/closed`
+   без каких-либо `manual_review_items`; `transferred_to_tracker` — recognized-кейсы
+   с хотя бы одним `manual_review_items`; `duplicates_created` считает лишние задачи
+   сверх одной на `UF_AI_CASE_ID` (норма 0), при недоступности Bitrix — `null` с
+   пометкой; `time_to_task` — секунды от `first_message_at` до `transferred_at`.
+   Прокси точности по manual review — вспомогательные (не замена
+   `evaluate_classifier`). Период по умолчанию — последние 30 календарных дней
+   включительно (UTC).
+7. **Фильтры аналитики.** Отдел кейса трактуется как
+   `coalesce(cases.department_id, assignee.department_id)`; даты кейсов — по
+   `coalesce(first_message_at, created_at)`, сообщений — по `created_at`; для
+   входящих сообщений компания/канал определяются через чат/кейс.
+8. **Дубли и аудит.** Для аналитики `duplicates_prevented` добавлены аудиты
+   `task_duplicate_prevented`, `comment_duplicate_prevented`,
+   `outbound_duplicate_prevented` (в дополнение к существующему
+   `webhook_duplicate`); повторные проверки идемпотентности не создают дублей
+   сущностей.
+9. **Kill switch.** Глобальный `system_settings.automation_enabled=false` действует
+   на классификатор и `dispatch_case` без `force_action`; ручное подтверждение
+   трекера (`force_action`) исполняется. В UI на дашборде и в `/admin/settings`
+   показывается баннер. SLA-синхронизация и внутренние уведомления продолжают
+   работать (внешних действий не выполняют).
+10. **Безопасность.** `mask_context` маскирует только свободный текст контекста,
+    не затрагивая ID/коды/enum'ы/таймстемпы; security headers выставляются всем
+    ответам; экспорт справочников не включает `app_users` и секретные ключи;
+    retention/бэкапы/инциденты описаны в `docs/security.md`.
+11. **Нагрузка и пилот.** Нагрузочный прогон выполняется в режиме `test` с окном
+    группировки 0 через Mock Wazzup; пилот — in-process на тестовой БД с fake
+    Bitrix24/Wazzup и `StubLLM` (воспроизводимо, не заменяет реальный пилот).
+
 ## Открытые вопросы из ТЗ
 
 1. **Дубль «ЭДО».** В ТЗ подкатегория «ЭДО: Отправка» (`edo.otpravka`) пересекается с

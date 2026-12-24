@@ -28,7 +28,10 @@ def test_engine():
 
 @pytest.fixture()
 def db_session(test_engine) -> Session:
-    """Сессия на изолированной тестовой схеме (create_all/drop_all на каждый тест)."""
+    """Сессия на изолированной тестовой схеме (drop_all/create_all на каждый тест)."""
+    # drop_all перед create_all гарантирует чистую схему, даже если предыдущий
+    # прогон/скрипт оставил таблицы и данные в тестовой БД.
+    Base.metadata.drop_all(test_engine)
     Base.metadata.create_all(test_engine)
     session_factory = sessionmaker(
         bind=test_engine,

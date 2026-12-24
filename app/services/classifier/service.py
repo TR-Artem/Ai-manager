@@ -35,7 +35,7 @@ from app.models.enums import (
 from app.services.audit import record_audit
 from app.services.classifier.context import build_bundle_context
 from app.services.classifier.llm import ClassifierLLM, LLMResponse, get_classifier_llm
-from app.services.classifier.masking import mask_payload
+from app.services.classifier.masking import mask_context
 from app.services.classifier.prompts import PROMPT_VERSION, SYSTEM_PROMPT
 from app.services.classifier.validator import (
     BundleValidationResult,
@@ -576,7 +576,7 @@ def classify_bundle(
     expected_ids = [message.external_message_id for message in messages]
     bundle_mode = len(messages) > 1
     context = build_bundle_context(db, messages, chat, company)
-    masked_context = mask_payload(context)
+    masked_context = mask_context(context)
     adapter = llm or get_classifier_llm(settings)
     base_payload: dict[str, Any] = {
         "system": SYSTEM_PROMPT,

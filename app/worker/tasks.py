@@ -53,3 +53,14 @@ def recover_stuck_outbox() -> int:
     with SessionLocal() as db:
         recovered = recover_stuck(db, settings.OUTBOX_LEASE_SECONDS)
     return recovered
+
+
+@celery_app.task(name="app.worker.tasks.run_sla_and_sync")
+def run_sla_and_sync() -> dict[str, int]:
+    """Синхронизировать задачи Bitrix24, проверить SLA, напоминания и эскалации."""
+    from app.services.sla import run_sla_and_sync as run_sla_and_sync_service
+
+    with SessionLocal() as db:
+        counters = run_sla_and_sync_service(db)
+    logger.info("run_sla_and_sync завершён: %s", counters)
+    return counters

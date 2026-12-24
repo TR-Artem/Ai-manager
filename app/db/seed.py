@@ -204,6 +204,14 @@ SEED_USERS = [
     ("manager", "manager", 103, "SEED_MANAGER_PASSWORD"),
 ]
 
+DEFAULT_WORKING_HOURS = {
+    "timezone": "Europe/Moscow",
+    "workdays": [1, 2, 3, 4, 5],
+    "start": "09:00",
+    "end": "18:00",
+    "holidays": [],
+}
+
 SETTINGS = [
     ("confidence_auto_threshold", 0.90, "Порог confidence для автоматической обработки"),
     ("confidence_manual_threshold", 0.70, "Порог confidence для ручной проверки"),
@@ -211,6 +219,21 @@ SETTINGS = [
     ("grouping_window_seconds", 45, "Окно группировки сообщений, сек"),
     ("automation_enabled", True, "Включена ли автоматизация"),
     ("classifier_version", "v1", "Версия классификатора"),
+    (
+        "working_hours",
+        DEFAULT_WORKING_HOURS,
+        "Рабочие часы и календарь для расчёта SLA",
+    ),
+    (
+        "sla_not_started_reminder_minutes",
+        30,
+        "Через сколько минут после передачи задачи напомнить о неначатых работах",
+    ),
+    (
+        "sla_approaching_percent",
+        80,
+        "Порог приближения SLA в процентах от срока",
+    ),
 ]
 
 
@@ -393,7 +416,8 @@ def _seed_settings(db: Session) -> None:
         if item is None:
             db.add(SystemSetting(key=key, value=value, description=description))
         else:
-            item.value = value
+            # Существующие значения настроек не перетираем (админ мог их изменить),
+            # обновляем только описание.
             item.description = description
 
 

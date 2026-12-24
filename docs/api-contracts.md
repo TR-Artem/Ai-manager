@@ -238,6 +238,94 @@ curl -sS -X POST http://localhost:8000/api/v1/webhooks/wazzup \
   активного шаблона — `OutboundTemplateError` (retry → dead, аудит
   `outbound_template_missing`).
 
+## SLA, уведомления и синхронизация статусов
+
+- `app/services/notifications.py::create_notification(db, *, case_id, employee_id, kind,
+  payload=None)` — идемпотентно по `(case_id, kind)`; повтор возвращает существующую
+  запись (аудит `notification_duplicate`), новое — `notification_created`.
+  `NotificationKind`: `assignee_notified`, `reminder_not_started`, `sla_approaching`,
+  `sla_violated`, `manager_escalation`, `result_validation_failed`,
+  `result_awaits_sending`, `quality_control`, `repeat_question`, `other`.
+- `create_task` в `dispatch_case` дополнительно: `sla_due_at =
+  add_working_minutes(now, rule.sla_minutes, working_hours)`, `DEADLINE` = этот ISO,
+  `cases.assignee_employee_id`/`department_id`, `notifications(assignee_notified)` +
+  аудит `assignee_notified`; при переиспользовании существующей задачи — аудит
+  `task_duplicate_prevented`; для комментария-дубля — `comment_duplicate_prevented`;
+  для исходящего дубля — `outbound_duplicate_prevented`.
+- `escalate_human` (`claim`) дополнительно создаёт `notifications(quality_control,
+  payload={"reason":"claim", ...})` + аудит `quality_control_created`;
+  `append_to_case` для `clarification` (ответ о статусе) — `notifications
+  (repeat_question)` + аудит `repeat_question_created`.
+- `run_sla_and_sync(db, now=None)` и beat-задача
+  `app.worker.tasks.run_sla_and_sync` (каждые `SLA_CHECK_INTERVAL_SECONDS`):
+  - `tasks.task.get` для кейсов с `bitrix_task_id` в `transferred_to_crm`/`in_progress`/
+    `done`; ошибка Bitrix по кейсу → аудит `sla_sync_error` (поле `transient`),
+    прогон продолжается;
+  - Bitrix `status=3` → `case.status=in_progress` (аудит `task_status_synced`);
+  - Bitrix `status=5`: `UF_RESULT_ACTION` ∈ `{prepared, sent, signed, provided}`.
+    Если поле отсутствует/недопустимо → кейс остаётся `in_progress`,
+    `notifications(result_validation_failed)` + аудит `result_validation_failed`.
+    Если валидно → `case.status=done`, `completed_at=now`, `result_action=<код>`,
+    аудит `task_completed`; `UF_RESULT_SENT_TO_CLIENT` истинно (`true`/`"true"`/`"Y"`/
+    `"1"`/`1`/`"yes"`) → `result_sent_to_client_at` (если null), аудит
+    `result_sent_to_client_recorded`, `case.status=closed`, `closed_at=now`; иначе
+    кейс остаётся `done` + `notifications(result_awaits_sending)`;
+  - напоминания по времени: `reminder_not_started` при `now >= transferred_at +
+    sla_not_started_reminder_minutes` (статус `transferred_to_crm` или Bitrix `2`),
+    аудит `assignee_reminder_sent`; `sla_approaching` при `now >= transferred_at +
+    (sla_due_at - transferred_at) * pct/100` и `now <= sla_due_at` (активные
+    `transferred_to_crm`/`in_progress`), аудит `sla_approaching_notified`;
+    `sla_violated` при `now > sla_due_at` + `manager_escalation` руководителю отдела
+    (`department.head_employee_id`) или fallback сотруднику `role=manager` (103),
+    аудиты `sla_violated`/`manager_escalated`. Повторный запуск не создаёт дублей
+    уведомлений и не повторяет аудит переходов.
+  - Возвращает счётчики: `cases_checked`, `status_synced`, `completed`, `closed`,
+    `result_validation_failed`, `result_sent_to_client`, `reminder_not_started`,
+    `sla_approaching`, `sla_violated`, `manager_escalation`, `notifications_created`,
+    `errors`.
+
+## Аналитика и выгрузки
+
+### `GET /analytics`
+
+Доступно ролям `admin`, `manager`, `tracker`. Query-параметры фильтров:
+`date_from`, `date_to` (ISO date, UTC, включительно; по умолчанию последние 30 дней),
+`company_id`, `channel` (`telegram`|`max`), `department_id`, `category_id`,
+`employee_id`. Возвращает HTML-страницу с карточками метрик, таблицами нагрузки/
+ошибок и ссылками на выгрузку с текущими фильтрами. Аноним → `302 /login`.
+
+### `GET /analytics/export`
+
+Query: `format=csv|xlsx` + те же фильтры. `GET`, CSRF не требуется.
+Ответ `200`:
+
+- `Content-Disposition: attachment; filename="analytics_YYYYMMDD_HHMMSS.csv"` или
+  `.xlsx`;
+- CSV: `text/csv; charset=utf-8`, UTF-8 BOM, разделитель `;`, колонки
+  `Код;Показатель;Значение;Примечание`, секции «Нагрузка», «Ошибки», «Фильтры»;
+- XLSX: `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, листы
+  «Сводка», «Нагрузка», «Ошибки».
+
+Неверный/отсутствующий `format` → `400 {"error":{"code":"invalid_format",...}}`.
+Неавторизованный → `302 /login`.
+
+Метрики (`compute_metrics`): `inbound_messages {total, by_channel}`,
+`recognized_cases` (все `cases`, кроме `message_class=informational` и
+`recommended_action=no_action`), `auto_processed {count, share, total}`
+(статусы `transferred_to_crm/in_progress/done/closed` без каких-либо
+`manual_review_items` по кейсу), `transferred_to_tracker {count, share, total}`
+(есть хотя бы один `manual_review_items`), `classification_accuracy_proxy`
+(`1 - corrected/resolved` по решённым manual review, `null` если решённых 0),
+`routing_accuracy_proxy` (аналогично по изменениям маршрута/категории/исполнителя
+в `resolution`), `duplicates_prevented` (аудит `webhook_duplicate` +
+`task_duplicate_prevented` + `comment_duplicate_prevented` +
+`outbound_duplicate_prevented`), `duplicates_created {value, available,
+duplicate_groups, note}` (задачи Bitrix24 с одинаковым `UF_AI_CASE_ID`, лишние
+сверх одной; при недоступности Bitrix `value=null, available=false`),
+`time_to_task {count, avg_seconds, median_seconds, p90_seconds}`,
+`integration_errors {outbox_dead, top_reasons, open_integration_reviews}`,
+`workload {by_company, by_department, by_employee}`.
+
 ## Веб-интерфейс и авторизация
 
 Сессия — Starlette `SessionMiddleware` (cookie `ai_manager_session`, `httponly`,
@@ -251,6 +339,12 @@ curl -sS -X POST http://localhost:8000/api/v1/webhooks/wazzup \
 `/openapi.json`, `/static/*`. Остальные веб-маршруты требуют сессию; анонимный
 HTML-запрос получает `302 Location: /login`, недостаток роли — `403` (HTML
 `forbidden.html`).
+
+### Security headers
+
+Все ответы (HTML, API, статика) содержат `X-Content-Type-Options: nosniff`,
+`X-Frame-Options: DENY`, `Referrer-Policy: same-origin`,
+`Permissions-Policy: geolocation=(), microphone=(), camera=()`.
 
 ### Формы, CSRF и ошибки
 
@@ -266,9 +360,9 @@ HTML-запрос получает `302 Location: /login`, недостаток 
 
 | Роль | Доступ |
 | --- | --- |
-| `admin` | всё (`/`, `/tracker/*`, `/cases`, `/admin/*`) |
-| `tracker` | `/`, `/tracker/*`, `/cases` |
-| `manager` | `/`, `/tracker/*`, `/cases` |
+| `admin` | всё (`/`, `/tracker/*`, `/cases`, `/analytics*`, `/admin/*`) |
+| `tracker` | `/`, `/tracker/*`, `/cases`, `/analytics*` |
+| `manager` | `/`, `/tracker/*`, `/cases`, `/analytics*` |
 
 | Маршрут | Метод | Назначение |
 | --- | --- | --- |
@@ -279,6 +373,8 @@ HTML-запрос получает `302 Location: /login`, недостаток 
 | `/tracker/review/{id}` | GET | детальная страница + форма решения |
 | `/tracker/review/{id}/resolve` | POST | `decision=confirm/correct`, `message_class`, `category_id`, `subcategory_id`, `recommended_action` (`create_task`, `append_to_case`, `clarify_client`, `no_action`), опц. `primary_employee_id`, `comment`; повторно resolved-элемент не обрабатывается |
 | `/cases` | GET | таблица обращений (`status`, `company_id`) |
+| `/analytics` | GET | аналитика: фильтры + метрики + ссылки CSV/XLSX |
+| `/analytics/export` | GET | выгрузка `format=csv\|xlsx` с текущими фильтрами |
 | `/admin/companies`, `/admin/companies/new`, `/admin/companies/{id}/edit`, `/admin/companies/{id}`, `/admin/companies/{id}/delete` | GET/POST | CRUD компаний (`settings` JSON) |
 | `/admin/chats`, `/admin/departments`, `/admin/employees`, `/admin/categories`, `/admin/routing-rules`, `/admin/templates` + `new`/`{id}/edit`/`{id}`/`{id}/delete` | GET/POST | CRUD справочников и правил |
 | `/admin/categories/{id}/subcategories/new`, `/admin/categories/{id}/subcategories`, `/admin/subcategories/{id}/edit`, `/admin/subcategories/{id}`, `/admin/subcategories/{id}/delete` | GET/POST | подкатегории |

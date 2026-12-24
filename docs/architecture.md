@@ -37,7 +37,7 @@
    активные шаблоны `message_templates`, без обещаний SLA; подтверждение — только
    после успешной регистрации задачи.
 
-## Компоненты (этап 3)
+## Компоненты (этап 4)
 
 ```mermaid
 flowchart LR
@@ -51,11 +51,19 @@ flowchart LR
     WK --> LLM[LLM: Stub / OpenAI-compatible]
     WK --> BX[Mock Bitrix24 :8002]
     WK -->|исходящие| W
-    API --> UI[Web UI: дашборд, трекер, админка]
+    API --> UI[Web UI: дашборд, трекер, админка, аналитика]
     UI --> DB
+    BT -->|каждые SLA_CHECK_INTERVAL_SECONDS| SLA[SLA-планировщик + sync Bitrix24]
+    SLA --> DB
+    SLA --> BX
+    SLA --> NOTIF[notifications]
+    NOTIF --> DB
 ```
 
 Сервисы: `db`, `redis`, `api`, `worker`, `beat`, `mock-wazzup`, `mock-bitrix24`.
+Фоновые beat-задачи: `dispatch_outbox` (2 сек), `recover_stuck_outbox`
+(`OUTBOX_RECOVERY_INTERVAL_SECONDS`), `run_sla_and_sync`
+(`SLA_CHECK_INTERVAL_SECONDS`, по умолчанию 60 сек).
 
 ## Полный поток обработки
 
@@ -154,8 +162,10 @@ sequenceDiagram
   компании, `awaiting_case` (если есть кейс в `awaiting_clarification`: id, summary,
   category/subcategory, required_data/missing_data, исходные сообщения), список
   допустимых действий и статусов, текущие сообщения пакета.
-- Маскирование счетов/карт/телефонов/паспортов/СНИЛС до LLM и в
-  `ai_runs.request_payload_masked`.
+- Маскирование (`mask_context`) только свободного текста контекста (текст сообщений,
+  текстовые поля цитат, summary/reason) до LLM и в `ai_runs.request_payload_masked`;
+  идентификаторы (`company.id`, `message_id`, `related_case_id`, `quote.message_id`),
+  коды категорий, enum'ы, `required_data`/`missing_data` и таймстемпы не изменяются.
 - Вызов LLM → валидация (Pydantic + бизнес-правила + покрытие `source_message_ids`)
   → одна repair-попытка → создание кейсов/обновление awaiting-родителя.
 
@@ -191,13 +201,74 @@ idempotency=case:<parent_id>:dispatch:clarify:<message_id>)`, аудит
 - Нет правила → `no_assignee` (`rule_not_found`); нет SLA/приоритета →
   `other` (`missing_sla`/`missing_priority`). Случайные исполнители и выдуманные
   сроки не подставляются.
-- `sla_due_at = now + sla_minutes` (wall-clock, без рабочих часов — этап 4).
+- `sla_due_at = add_working_minutes(now, rule.sla_minutes, working_hours)` — рабочие
+  часы/календарь из `system_settings.working_hours` (timezone, workdays, start/end,
+  holidays); в `case` сохраняются `assignee_employee_id` и `department_id`, создаётся
+  `notifications(kind=assignee_notified)` и аудит `assignee_notified`.
 - Приоритет Bitrix: `low→0`, `normal→1`, `high/critical→2`.
 - Ветки `case.dispatch`: `create_task` (создание/переиспользование задачи по
   `UF_AI_CASE_ID`, подтверждение клиенту), `clarify_client` (шаблонный вопрос),
-  `append_to_case` (комментарий с маркером или шаблонный ответ о статусе из Bitrix),
-  `escalate_human` (`claim_high_risk` руководителю/manager), `no_action`
-  (закрытие информационного обращения).
+  `append_to_case` (комментарий с маркером или шаблонный ответ о статусе из Bitrix +
+  `notifications(kind=repeat_question)`), `escalate_human` (`claim_high_risk`
+  руководителю/manager + `notifications(kind=quality_control)`), `no_action`
+  (закрытие информационного обращения). При предотвращении дублей пишутся аудиты
+  `task_duplicate_prevented`, `comment_duplicate_prevented`,
+  `outbound_duplicate_prevented` (вместе с `webhook_duplicate` используются в
+  аналитике).
+
+## SLA, контроль исполнения и уведомления
+
+- `app/services/notifications.py`: `create_notification` идемпотентно создаёт запись
+  по `(case_id, kind)` (повтор → существующая, аудит `notification_duplicate`; новое
+  → аудит `notification_created`).
+- `app/services/sla.py`:
+  - `add_working_minutes(start, minutes, schedule)` — рабочие минуты с учётом
+    `timezone` (zoneinfo), `workdays` (1=пн..7=вс), `start`/`end`, `holidays`
+    (YYYY-MM-DD), переноса остатка на следующий рабочий интервал и старта вне окна;
+  - `get_working_hours(db)` — из `system_settings.working_hours` с fallback на
+    дефолт (Europe/Moscow, 09:00–18:00, будни) и логированием битого значения;
+  - `run_sla_and_sync(db, now=None)` — для кейсов с `bitrix_task_id` в статусах
+    `transferred_to_crm`/`in_progress`/`done`: `tasks.task.get`, синхронизация
+    `3→in_progress`, обработка `5` (проверка `UF_RESULT_ACTION` ∈
+    `prepared|sent|signed|provided`, иначе `result_validation_failed` и кейс остаётся
+    `in_progress`; валидный результат → `done`, `completed_at`, `result_action`;
+    `UF_RESULT_SENT_TO_CLIENT` истинно → `result_sent_to_client_at` и `closed`,
+    иначе `done` + `result_awaits_sending`), напоминания по времени
+    (`reminder_not_started`, `sla_approaching`, `sla_violated` + `manager_escalation`).
+    Ошибки Bitrix по одному кейсу логируются/аудируются (`sla_sync_error`) и не
+    прерывают остальные; повторный запуск не создаёт дублей уведомлений.
+- Beat-задача `app.worker.tasks.run_sla_and_sync` каждые
+  `SLA_CHECK_INTERVAL_SECONDS`; настройки `sla_not_started_reminder_minutes`,
+  `sla_approaching_percent` читаются из `system_settings` с fallback на env
+  (`TASK_NOT_STARTED_REMINDER_MINUTES`, `SLA_APPROACHING_PERCENT`).
+
+## Аналитика и отчёты
+
+- `app/services/analytics.py`: фильтры (`date_from`/`date_to` по UTC, `company_id`,
+  `channel`, `department_id`, `category_id`, `employee_id`; по умолчанию последние
+  30 дней), метрики ТЗ р. 19 (`inbound_messages`, `recognized_cases`,
+  `auto_processed`, `transferred_to_tracker`, `classification_accuracy_proxy`,
+  `routing_accuracy_proxy`, `duplicates_prevented`, `duplicates_created`,
+  `time_to_task`, `integration_errors`, `workload`), выгрузки `export_csv`
+  (UTF-8 BOM, `;`) и `export_xlsx` (openpyxl, листы «Сводка», «Нагрузка», «Ошибки»).
+- Веб: `GET /analytics` (роли `admin`/`manager`/`tracker`) с формой фильтров и
+  ссылками выгрузки; `GET /analytics/export?format=csv|xlsx&...` отдаёт файл
+  `analytics_YYYYMMDD_HHMMSS.<ext>`; неверный формат → `400`, аноним → `302 /login`.
+
+## Безопасность и эксплуатация
+
+- `SecurityHeadersMiddleware`: `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`,
+  `Permissions-Policy: geolocation=(), microphone=(), camera=()` для всех ответов.
+- Kill switch `system_settings.automation_enabled=false`: в классификаторе и
+  `dispatch_case` при `force_action is None` действия не выполняются (кейс
+  `error_manual_review` + `manual_review_items(other, reason=automation_disabled)`),
+  ручной `force_action` трекера работает; в UI показывается баннер.
+- `app/scripts/export_dictionaries.py` — выгрузка справочников JSON/CSV без секретов
+  и `app_users`; `scripts/backup_db.sh` / `scripts/restore_db.sh` — дамп/восстановление
+  PostgreSQL через `docker compose exec -T db`; retention, поток данных в LLM и
+  инциденты — `docs/security.md`, мониторинг — `docs/monitoring.md`, аварийный
+  режим — `docs/emergency-manual.md`.
 
 ## Ручная проверка и роли
 
@@ -216,16 +287,19 @@ idempotency=case:<parent_id>:dispatch:clarify:<message_id>)`, аудит
   `ai_manager_session`, CSRF-токен в сессии, редирект анонимных HTML-запросов на
   `/login`, `403` при недостатке роли.
 
-## Границы этапа 3 / этапа 4
+## Статус этапа 4 и ограничения
 
-На этапе 3 **не реализованы** (этап 4): SLA-планировщик/напоминания/эскалации по
-срокам, аналитика/отчёты/экспорт, расширенный kill switch (есть только флаги
-`automation_enabled`), финальный пилот и нагрузочное тестирование, реальные
-интеграции Wazzup/Битрикс24. Рабочие часы для SLA и повторные эскалации — этап 4.
+Все 4 укрупнённых этапа закрыты: приём событий и моки, AI-классификатор с
+маскированием, маршрутизация/Битрикс24/outbound/группировка, ручная проверка и UI,
+SLA с рабочими часами и эскалациями, аналитика и выгрузки, безопасность/эксплуатация,
+нагрузочный прогон и пилот. **Вне рамок учебного контура:** реальные интеграции с
+Wazzup/Битрикс24, платежи/бухгалтерские операции, реальные персональные данные,
+автоматический retention-purge, TLS/инфраструктурная защита. Wazzup и Битрикс24
+заменены моками; LLM по умолчанию `stub`.
 
 ## План замены моков на реальные системы
 
-| Сейчас (этап 3) | Позже |
+| Сейчас (этап 4) | Позже |
 | --- | --- |
 | `mocks/wazzup` (FastAPI + SQLite) | реальный вебхук Wazzup; мок остаётся эмулятором для dev |
 | `mocks/bitrix24` (FastAPI + SQLite) | реальный REST-клиент Битрикс24 (webhook-токен) |

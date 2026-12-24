@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     OUTBOX_DISPATCH_BATCH_SIZE: int = 50
     OUTBOX_RECOVERY_INTERVAL_SECONDS: int = 60
 
+    # SLA / контроль исполнения
+    SLA_CHECK_INTERVAL_SECONDS: int = 60
+    TASK_NOT_STARTED_REMINDER_MINUTES: int = 30
+    SLA_APPROACHING_PERCENT: int = 80
+
     # LLM
     LLM_PROVIDER: str = "openai"
     LLM_BASE_URL: str = "https://api.openai.com/v1"

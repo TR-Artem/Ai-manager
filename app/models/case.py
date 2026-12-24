@@ -87,6 +87,12 @@ class Case(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     classifier_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
     bitrix_task_id: Mapped[int | None] = mapped_column(BigInteger, unique=True, nullable=True)
     grouping_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    assignee_employee_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("employees.id", ondelete="SET NULL"), nullable=True
+    )
+    department_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("departments.id", ondelete="SET NULL"), nullable=True
+    )
     first_message_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

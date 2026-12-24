@@ -10,6 +10,7 @@ from app.models.messaging import (
     OutboxMessage,
     RawEvent,
 )
+from app.models.notification import Notification
 from app.models.system import AuditLog, SystemSetting
 from app.models.user import AppUser
 
@@ -27,6 +28,7 @@ __all__ = [
     "InboundMessage",
     "ManualReviewItem",
     "MessageTemplate",
+    "Notification",
     "OutboundMessage",
     "OutboxMessage",
     "RawEvent",

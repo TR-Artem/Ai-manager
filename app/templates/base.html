@@ -15,12 +15,14 @@
             <div class="text-lg font-semibold">AI-диспетчер</div>
             <div class="text-xs text-slate-400">клиентские обращения</div>
         </div>
+        {% set current_path = request.url.path if request is defined else '' %}
         {% if user %}
         <nav class="flex-1 px-3 py-4 space-y-1 text-sm">
-            <a href="/" class="block px-3 py-2 rounded-md hover:bg-slate-700">Обзор</a>
+            <a href="/" class="block px-3 py-2 rounded-md hover:bg-slate-700 {% if current_path == '/' %}bg-slate-700 text-white{% endif %}">Обзор</a>
             {% if user.role in ['admin', 'tracker', 'manager'] %}
-            <a href="/tracker/review" class="block px-3 py-2 rounded-md hover:bg-slate-700">Очередь проверки</a>
-            <a href="/cases" class="block px-3 py-2 rounded-md hover:bg-slate-700">Обращения</a>
+            <a href="/tracker/review" class="block px-3 py-2 rounded-md hover:bg-slate-700 {% if current_path.startswith('/tracker') %}bg-slate-700 text-white{% endif %}">Очередь проверки</a>
+            <a href="/cases" class="block px-3 py-2 rounded-md hover:bg-slate-700 {% if current_path.startswith('/cases') %}bg-slate-700 text-white{% endif %}">Обращения</a>
+            <a href="/analytics" class="block px-3 py-2 rounded-md hover:bg-slate-700 {% if current_path.startswith('/analytics') %}bg-slate-700 text-white{% endif %}">Аналитика</a>
             {% endif %}
             {% if user.role == 'admin' %}
             <div class="pt-4 pb-1 px-3 text-xs uppercase tracking-wide text-slate-400">Админка</div>
@@ -50,6 +52,14 @@
         {% endif %}
     </aside>
     <main class="flex-1 p-8 min-w-0">
+        {% if automation_disabled %}
+        <div class="mb-6 rounded-lg border border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <strong>Автоматизация выключена (kill switch).</strong>
+            Новые обращения не создают задачи и не отправляют автоматические сообщения клиентам —
+            они уходят в ручную проверку трекера. Включить обратно можно в
+            <a href="/admin/settings" class="underline">/admin/settings</a>.
+        </div>
+        {% endif %}
         {% if flashes %}
         <div class="mb-6 space-y-2">
             {% for flash in flashes %}

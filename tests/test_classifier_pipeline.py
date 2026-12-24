@@ -161,6 +161,31 @@ def _set_mode(db: Session, mode: str) -> None:
     db.commit()
 
 
+def test_masked_request_payload_preserves_ids_and_masks_text(seeded_db: Session) -> None:
+    raw_event, message, outbox = _create_inbound_message(
+        seeded_db,
+        "Выставите счёт, сумма 250000, контрагент ООО Ромашка, договор 12, "
+        "счёт 40817810099910004312, тел +7 999 123-45-67",
+        message_id="msg-3753166851",
+    )
+    _run_classification(seeded_db, outbox.id)
+
+    run = seeded_db.scalar(select(AiRun))
+    assert run is not None
+    context = run.request_payload_masked["context"]
+    company = seeded_db.scalar(select(Company).where(Company.slug == "romashka"))
+    assert company is not None
+    assert context["company"]["id"] == str(company.id)
+    assert context["current_message"]["message_id"] == "msg-3753166851"
+    assert context["current_messages"][0]["message_id"] == "msg-3753166851"
+    assert "[MASKED_ACCOUNT]" in context["current_message"]["text"]
+    assert "[MASKED_PHONE]" in context["current_message"]["text"]
+    assert "40817810099910004312" not in json.dumps(context, ensure_ascii=False)
+    case = seeded_db.scalar(select(Case))
+    assert case is not None
+    assert message.case_id == case.id
+
+
 def test_stub_success_creates_ai_run_case_and_links(seeded_db: Session) -> None:
     raw_event, message, outbox = _create_inbound_message(
         seeded_db, "Здравствуйте, выставите счёт на оплату"
