@@ -1,0 +1,7 @@
+ channel  |    status     | count 
+----------+---------------+-------
+ telegram | processed     |    11
+ telegram | manual_review |     4
+ max      | processed     |     4
+(3 rows)
+

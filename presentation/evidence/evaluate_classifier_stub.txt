@@ -1,0 +1,152 @@
+{
+  "mode": "stub",
+  "provider": "stub",
+  "model": "stub-deterministic-v1",
+  "total": 48,
+  "accuracy": {
+    "message_class": 1.0,
+    "category": 1.0,
+    "subcategory": 1.0,
+    "recommended_action": 1.0
+  },
+  "missing_required_accuracy": 1.0,
+  "confusion_matrices": {
+    "message_class": {
+      "task": {
+        "task": 28
+      },
+      "clarification": {
+        "clarification": 4
+      },
+      "consultation": {
+        "consultation": 4
+      },
+      "claim": {
+        "claim": 3
+      },
+      "informational": {
+        "informational": 4
+      },
+      "ambiguous": {
+        "ambiguous": 3
+      },
+      "addition": {
+        "addition": 2
+      }
+    },
+    "category": {
+      "realizaciya": {
+        "realizaciya": 11
+      },
+      "akty_sverki": {
+        "akty_sverki": 4
+      },
+      "kaznacheystvo": {
+        "kaznacheystvo": 6
+      },
+      "edo": {
+        "edo": 5
+      },
+      "konsultacii": {
+        "konsultacii": 4
+      },
+      "nalogi": {
+        "nalogi": 1
+      },
+      "prochee": {
+        "prochee": 17
+      }
+    },
+    "subcategory": {
+      "schet": {
+        "schet": 7
+      },
+      "upd": {
+        "upd": 2
+      },
+      "podgotovka": {
+        "podgotovka": 2
+      },
+      "otpravka": {
+        "otpravka": 2
+      },
+      "zapros": {
+        "zapros": 1
+      },
+      "platezh": {
+        "platezh": 3
+      },
+      "podpisanie": {
+        "podpisanie": 2
+      },
+      "oshibka_dokumentooborota": {
+        "oshibka_dokumentooborota": 1
+      },
+      "poluchenie": {
+        "poluchenie": 1
+      },
+      "nalogovye": {
+        "nalogovye": 3
+      },
+      "trebovanie": {
+        "trebovanie": 1
+      },
+      "nestandartnye_obrashcheniya": {
+        "nestandartnye_obrashcheniya": 17
+      },
+      "akt": {
+        "akt": 1
+      },
+      "korrektirovochny_dokument": {
+        "korrektirovochny_dokument": 1
+      },
+      "vypiska": {
+        "vypiska": 1
+      },
+      "nalogovyy_platezh": {
+        "nalogovyy_platezh": 1
+      },
+      "proverka_oplaty": {
+        "proverka_oplaty": 1
+      },
+      "buhgalterskie": {
+        "buhgalterskie": 1
+      }
+    },
+    "recommended_action": {
+      "clarify_client": {
+        "clarify_client": 5
+      },
+      "create_task": {
+        "create_task": 27
+      },
+      "append_to_case": {
+        "append_to_case": 6
+      },
+      "escalate_human": {
+        "escalate_human": 6
+      },
+      "no_action": {
+        "no_action": 4
+      }
+    }
+  },
+  "calibration": {
+    "<0.70": {
+      "count": 3,
+      "correct": 3,
+      "accuracy": 1.0
+    },
+    "0.70-0.90": {
+      "count": 13,
+      "correct": 13,
+      "accuracy": 1.0
+    },
+    ">=0.90": {
+      "count": 32,
+      "correct": 32,
+      "accuracy": 1.0
+    }
+  },
+  "errors": []
+}

@@ -1,0 +1,286 @@
+{
+  "tasks": [
+    {
+      "id": 1000,
+      "title": "Клиент просит выставить счёт — ООО Ромашка",
+      "description": "Суть: Клиент просит выставить счёт\nКласс: task\nУверенность: 0.93\nПричина: Явная просьба выставить счёт\nРекомендованное действие: create_task (исполняется: create_task)\n\nИсходные сообщения:\n- [Ольга Смирнова, 2026-12-24T21:58:10.333548+00:00] Выставите счёт на оплату: сумма 250000, контрагент ООО Ромашка, договор 12\n\nКомпания: ООО Ромашка\nЧат/канал: telegram / tg-demo-001 (Ромашка · расчёты)\nКатегория: realizaciya / Реализация\nПодкатегория: schet / Счет\nНедостающие данные: нет\n\nСоздано AI-диспетчером, требуется проверка специалистом.",
+      "responsibleId": 101,
+      "createdBy": 900,
+      "deadline": "2026-12-25T08:00:00+00:00",
+      "priority": 1,
+      "status": 3,
+      "tags": [
+        "ai-created",
+        "case:1cc12489-e60c-46e0-9f63-12f937b2155b",
+        "category:realizaciya",
+        "classifier:classifier_v1"
+      ],
+      "ufCrmTask": [
+        "CO:1"
+      ],
+      "ufFields": {
+        "UF_AI_CASE_ID": "1cc12489-e60c-46e0-9f63-12f937b2155b",
+        "UF_AI_CATEGORY": "realizaciya",
+        "UF_AI_SUBCATEGORY": "schet",
+        "UF_AI_CLASSIFIER_VERSION": "classifier_v1",
+        "UF_AI_CREATED": true,
+        "UF_AI_CHANNEL": "telegram",
+        "UF_AI_CHAT_ID": "tg-demo-001",
+        "UF_AI_MESSAGE_ID": "msg_9d2e6225683c441ea512089fcdf84036"
+      },
+      "createdAt": "2026-12-24T21:58:16.291662Z",
+      "updatedAt": "2026-12-24T22:00:28.815667Z"
+    },
+    {
+      "id": 1001,
+      "title": "Клиент запрашивает подготовку акта сверки — ООО Ромашка",
+      "description": "Суть: Клиент запрашивает подготовку акта сверки\nКласс: task\nУверенность: 0.90\nПричина: Запрос акта сверки\nРекомендованное действие: create_task (исполняется: create_task)\n\nИсходные сообщения:\n- [Ольга Смирнова, 2026-12-24T21:58:18.398504+00:00] Подготовьте акт сверки с контрагентом за первое полугодие\n\nКомпания: ООО Ромашка\nЧат/канал: telegram / tg-demo-001 (Ромашка · расчёты)\nКатегория: akty_sverki / Акты сверки\nПодкатегория: podgotovka / Подготовка\nНедостающие данные: нет\n\nСоздано AI-диспетчером, требуется проверка специалистом.",
+      "responsibleId": 103,
+      "createdBy": 900,
+      "deadline": "2026-12-25T08:00:00+00:00",
+      "priority": 1,
+      "status": 5,
+      "tags": [
+        "ai-created",
+        "case:2def69c1-2306-48a6-ace0-f3dfbd61ff17",
+        "category:akty_sverki",
+        "classifier:classifier_v1"
+      ],
+      "ufCrmTask": [
+        "CO:1"
+      ],
+      "ufFields": {
+        "UF_AI_CASE_ID": "2def69c1-2306-48a6-ace0-f3dfbd61ff17",
+        "UF_AI_CATEGORY": "akty_sverki",
+        "UF_AI_SUBCATEGORY": "podgotovka",
+        "UF_AI_CLASSIFIER_VERSION": "classifier_v1",
+        "UF_AI_CREATED": true,
+        "UF_AI_CHANNEL": "telegram",
+        "UF_AI_CHAT_ID": "tg-demo-001",
+        "UF_AI_MESSAGE_ID": "msg_73993ccc98cc4e438ca41bef4bf2144b",
+        "UF_RESULT_ACTION": "prepared"
+      },
+      "createdAt": "2026-12-24T21:58:24.265978Z",
+      "updatedAt": "2026-12-24T22:00:28.804075Z"
+    },
+    {
+      "id": 1002,
+      "title": "Клиент просит выставить счёт — ООО Ромашка",
+      "description": "Суть: Клиент просит выставить счёт\nКласс: task\nУверенность: 0.90\nПричина: Клиент ответил на уточнение: Сумма 80000, контрагент ИП Иванов, договор 45, основание — оказание услуг\nРекомендованное действие: create_task (исполняется: create_task)\n\nИсходные сообщения:\n- [Ольга Смирнова, 2026-12-24T21:58:58.661701+00:00] Выставите счёт на оплату\n- [Ольга Смирнова, 2026-12-24T21:59:06.715290+00:00] Сумма 80000, контрагент ИП Иванов, договор 45, основание — оказание услуг\n\nКомпания: ООО Ромашка\nЧат/канал: telegram / tg-demo-001 (Ромашка · расчёты)\nКатегория: realizaciya / Реализация\nПодкатегория: schet / Счет\nНедостающие данные: нет\n\nСоздано AI-диспетчером, требуется проверка специалистом.",
+      "responsibleId": 101,
+      "createdBy": 900,
+      "deadline": "2026-12-25T08:00:00+00:00",
+      "priority": 1,
+      "status": 2,
+      "tags": [
+        "ai-created",
+        "case:269dcc6c-3d0f-4050-a79e-1c8ba41b750e",
+        "category:realizaciya",
+        "classifier:classifier_v1"
+      ],
+      "ufCrmTask": [
+        "CO:1"
+      ],
+      "ufFields": {
+        "UF_AI_CASE_ID": "269dcc6c-3d0f-4050-a79e-1c8ba41b750e",
+        "UF_AI_CATEGORY": "realizaciya",
+        "UF_AI_SUBCATEGORY": "schet",
+        "UF_AI_CLASSIFIER_VERSION": "classifier_v1",
+        "UF_AI_CREATED": true,
+        "UF_AI_CHANNEL": "telegram",
+        "UF_AI_CHAT_ID": "tg-demo-001",
+        "UF_AI_MESSAGE_ID": "msg_26de98af958c4011bbf7affe92f6efed"
+      },
+      "createdAt": "2026-12-24T21:59:10.299143Z",
+      "updatedAt": "2026-12-24T21:59:10.299143Z"
+    },
+    {
+      "id": 1003,
+      "title": "Клиент просит подготовить платёж — ООО Ромашка",
+      "description": "Суть: Клиент просит подготовить платёж\nКласс: task\nУверенность: 0.90\nПричина: Запрос платежа\nРекомендованное действие: create_task (исполняется: create_task)\n\nИсходные сообщения:\n- [Ольга Смирнова, 2026-12-24T21:59:14.768301+00:00] Подготовьте платёж на 15000 рублей\n- [Ольга Смирнова, 2026-12-24T21:59:15.816304+00:00] контрагент ООО Ромашка, срок до пятницы\n\nКомпания: ООО Ромашка\nЧат/канал: telegram / tg-demo-001 (Ромашка · расчёты)\nКатегория: kaznacheystvo / Казначейство\nПодкатегория: platezh / Платеж\nНедостающие данные: нет\n\nСоздано AI-диспетчером, требуется проверка специалистом.",
+      "responsibleId": 103,
+      "createdBy": 900,
+      "deadline": "2026-12-25T07:00:00+00:00",
+      "priority": 2,
+      "status": 2,
+      "tags": [
+        "ai-created",
+        "case:85140354-c584-4f72-a5b7-233da93f5529",
+        "category:kaznacheystvo",
+        "classifier:classifier_v1"
+      ],
+      "ufCrmTask": [
+        "CO:1"
+      ],
+      "ufFields": {
+        "UF_AI_CASE_ID": "85140354-c584-4f72-a5b7-233da93f5529",
+        "UF_AI_CATEGORY": "kaznacheystvo",
+        "UF_AI_SUBCATEGORY": "platezh",
+        "UF_AI_CLASSIFIER_VERSION": "classifier_v1",
+        "UF_AI_CREATED": true,
+        "UF_AI_CHANNEL": "telegram",
+        "UF_AI_CHAT_ID": "tg-demo-001",
+        "UF_AI_MESSAGE_ID": "msg_88089afd157b4d74899c311f4d6f1aea"
+      },
+      "createdAt": "2026-12-24T21:59:22.300886Z",
+      "updatedAt": "2026-12-24T21:59:22.300886Z"
+    },
+    {
+      "id": 1004,
+      "title": "Клиент запрашивает банковскую выписку — ООО Ромашка",
+      "description": "Суть: Клиент запрашивает банковскую выписку\nКласс: task\nУверенность: 0.90\nПричина: Запрос выписки по счёту\nРекомендованное действие: create_task (исполняется: create_task)\n\nИсходные сообщения:\n- [Игорь Лебедев, 2026-12-24T21:59:31.933125+00:00] Нужна выписка по расчётному счёту за март\n\nКомпания: ООО Ромашка\nЧат/канал: max / max-demo-001 (Ромашка · документы)\nКатегория: kaznacheystvo / Казначейство\nПодкатегория: vypiska / Выписка\nНедостающие данные: нет\n\nСоздано AI-диспетчером, требуется проверка специалистом.",
+      "responsibleId": 103,
+      "createdBy": 900,
+      "deadline": "2026-12-25T07:00:00+00:00",
+      "priority": 2,
+      "status": 5,
+      "tags": [
+        "ai-created",
+        "case:28b4ae29-ec47-4afb-a057-822aeaae723f",
+        "category:kaznacheystvo",
+        "classifier:classifier_v1"
+      ],
+      "ufCrmTask": [
+        "CO:1"
+      ],
+      "ufFields": {
+        "UF_AI_CASE_ID": "28b4ae29-ec47-4afb-a057-822aeaae723f",
+        "UF_AI_CATEGORY": "kaznacheystvo",
+        "UF_AI_SUBCATEGORY": "vypiska",
+        "UF_AI_CLASSIFIER_VERSION": "classifier_v1",
+        "UF_AI_CREATED": true,
+        "UF_AI_CHANNEL": "max",
+        "UF_AI_CHAT_ID": "max-demo-001",
+        "UF_AI_MESSAGE_ID": "msg_5e610a16c8654cbab6320671ae4f330e",
+        "UF_RESULT_ACTION": "prepared",
+        "UF_RESULT_SENT_TO_CLIENT": true
+      },
+      "createdAt": "2026-12-24T21:59:38.307208Z",
+      "updatedAt": "2026-12-24T22:00:28.810231Z"
+    },
+    {
+      "id": 1005,
+      "title": "Клиент просит подписать документ в ЭДО — ООО Ромашка",
+      "description": "Суть: Клиент просит подписать документ в ЭДО\nКласс: task\nУверенность: 0.92\nПричина: Обращение по электронному документообороту\nРекомендованное действие: create_task (исполняется: create_task)\n\nИсходные сообщения:\n- [Игорь Лебедев, 2026-12-24T21:59:39.989019+00:00] Подскажите, как подписать документ в ЭДО?\n\nКомпания: ООО Ромашка\nЧат/канал: max / max-demo-001 (Ромашка · документы)\nКатегория: edo / ЭДО\nПодкатегория: podpisanie / Подписание\nНедостающие данные: нет\n\nСоздано AI-диспетчером, требуется проверка специалистом.",
+      "responsibleId": 101,
+      "createdBy": 900,
+      "deadline": "2026-12-25T08:00:00+00:00",
+      "priority": 1,
+      "status": 2,
+      "tags": [
+        "ai-created",
+        "case:9fb17ad7-66a4-4da1-8319-f8ddfe265ace",
+        "category:edo",
+        "classifier:classifier_v1"
+      ],
+      "ufCrmTask": [
+        "CO:1"
+      ],
+      "ufFields": {
+        "UF_AI_CASE_ID": "9fb17ad7-66a4-4da1-8319-f8ddfe265ace",
+        "UF_AI_CATEGORY": "edo",
+        "UF_AI_SUBCATEGORY": "podpisanie",
+        "UF_AI_CLASSIFIER_VERSION": "classifier_v1",
+        "UF_AI_CREATED": true,
+        "UF_AI_CHANNEL": "max",
+        "UF_AI_CHAT_ID": "max-demo-001",
+        "UF_AI_MESSAGE_ID": "msg_495b58e2ae284f4398e3c84614163363"
+      },
+      "createdAt": "2026-12-24T21:59:46.309449Z",
+      "updatedAt": "2026-12-24T21:59:46.309449Z"
+    },
+    {
+      "id": 1006,
+      "title": "Клиент просит выставить счёт — ООО Вектор",
+      "description": "Суть: Клиент просит выставить счёт\nКласс: task\nУверенность: 0.93\nПричина: Явная просьба выставить счёт\nРекомендованное действие: create_task (исполняется: create_task)\n\nИсходные сообщения:\n- [Марина Орлова, 2026-12-24T21:59:56.087182+00:00] Просим выставить счёт на 50000 руб. для ООО Вектор на основании договора №7\n\nКомпания: ООО Вектор\nЧат/канал: telegram / tg-vektor-001 (Вектор · расчёты)\nКатегория: realizaciya / Реализация\nПодкатегория: schet / Счет\nНедостающие данные: нет\n\nСоздано AI-диспетчером, требуется проверка специалистом.",
+      "responsibleId": 101,
+      "createdBy": 900,
+      "deadline": "2026-12-25T08:00:00+00:00",
+      "priority": 1,
+      "status": 2,
+      "tags": [
+        "ai-created",
+        "case:831daac1-84ac-43a3-9770-9cfe44b0d132",
+        "category:realizaciya",
+        "classifier:classifier_v1"
+      ],
+      "ufCrmTask": [
+        "CO:2"
+      ],
+      "ufFields": {
+        "UF_AI_CASE_ID": "831daac1-84ac-43a3-9770-9cfe44b0d132",
+        "UF_AI_CATEGORY": "realizaciya",
+        "UF_AI_SUBCATEGORY": "schet",
+        "UF_AI_CLASSIFIER_VERSION": "classifier_v1",
+        "UF_AI_CREATED": true,
+        "UF_AI_CHANNEL": "telegram",
+        "UF_AI_CHAT_ID": "tg-vektor-001",
+        "UF_AI_MESSAGE_ID": "msg_cda6241e6a254fb6a398b4ef83edd3fd"
+      },
+      "createdAt": "2026-12-24T22:00:02.321496Z",
+      "updatedAt": "2026-12-24T22:00:02.321496Z"
+    },
+    {
+      "id": 1007,
+      "title": "Клиент просит отправить акт сверки — ООО Вектор",
+      "description": "Суть: Клиент просит отправить акт сверки\nКласс: task\nУверенность: 0.90\nПричина: Запрос акта сверки\nРекомендованное действие: create_task (исполняется: create_task)\n\nИсходные сообщения:\n- [Марина Орлова, 2026-12-24T22:00:04.140647+00:00] Отправьте акт сверки по почте\n\nКомпания: ООО Вектор\nЧат/канал: telegram / tg-vektor-001 (Вектор · расчёты)\nКатегория: akty_sverki / Акты сверки\nПодкатегория: otpravka / Отправка\nНедостающие данные: нет\n\nСоздано AI-диспетчером, требуется проверка специалистом.",
+      "responsibleId": 103,
+      "createdBy": 900,
+      "deadline": "2026-12-25T08:00:00+00:00",
+      "priority": 1,
+      "status": 5,
+      "tags": [
+        "ai-created",
+        "case:86af16a8-bd11-42b4-adff-e51e3c438f44",
+        "category:akty_sverki",
+        "classifier:classifier_v1"
+      ],
+      "ufCrmTask": [
+        "CO:2"
+      ],
+      "ufFields": {
+        "UF_AI_CASE_ID": "86af16a8-bd11-42b4-adff-e51e3c438f44",
+        "UF_AI_CATEGORY": "akty_sverki",
+        "UF_AI_SUBCATEGORY": "otpravka",
+        "UF_AI_CLASSIFIER_VERSION": "classifier_v1",
+        "UF_AI_CREATED": true,
+        "UF_AI_CHANNEL": "telegram",
+        "UF_AI_CHAT_ID": "tg-vektor-001",
+        "UF_AI_MESSAGE_ID": "msg_06438bc9d8424449a54771e54e10af32"
+      },
+      "createdAt": "2026-12-24T22:00:10.312359Z",
+      "updatedAt": "2026-12-24T22:00:28.821396Z"
+    },
+    {
+      "id": 1008,
+      "title": "Клиент просит подготовить налоговый платёж — ООО Вектор",
+      "description": "Суть: Клиент просит подготовить налоговый платёж\nКласс: task\nУверенность: 0.90\nПричина: Запрос платежа\nРекомендованное действие: create_task (исполняется: create_task)\n\nИсходные сообщения:\n- [Денис Коваль, 2026-12-24T22:00:12.189634+00:00] Подготовьте налоговый платёж по НДФЛ на 12000 рублей\n\nКомпания: ООО Вектор\nЧат/канал: max / max-vektor-001 (Вектор · налоги)\nКатегория: kaznacheystvo / Казначейство\nПодкатегория: nalogovyy_platezh / Налоговый платеж\nНедостающие данные: нет\n\nСоздано AI-диспетчером, требуется проверка специалистом.",
+      "responsibleId": 103,
+      "createdBy": 900,
+      "deadline": "2026-12-25T07:00:00+00:00",
+      "priority": 2,
+      "status": 2,
+      "tags": [
+        "ai-created",
+        "case:3f3019e2-7185-4605-be38-9e0bd6fc3ca5",
+        "category:kaznacheystvo",
+        "classifier:classifier_v1"
+      ],
+      "ufCrmTask": [
+        "CO:2"
+      ],
+      "ufFields": {
+        "UF_AI_CASE_ID": "3f3019e2-7185-4605-be38-9e0bd6fc3ca5",
+        "UF_AI_CATEGORY": "kaznacheystvo",
+        "UF_AI_SUBCATEGORY": "nalogovyy_platezh",
+        "UF_AI_CLASSIFIER_VERSION": "classifier_v1",
+        "UF_AI_CREATED": true,
+        "UF_AI_CHANNEL": "max",
+        "UF_AI_CHAT_ID": "max-vektor-001",
+        "UF_AI_MESSAGE_ID": "msg_4616276ab032418585942949b6373350"
+      },
+      "createdAt": "2026-12-24T22:00:18.312635Z",
+      "updatedAt": "2026-12-24T22:00:18.312635Z"
+    }
+  ]
+}

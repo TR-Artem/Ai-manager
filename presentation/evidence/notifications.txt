@@ -1,0 +1,20 @@
+           kind           | company  |       status        |          created_at           
+--------------------------+----------+---------------------+-------------------------------
+ assignee_notified        | romashka | in_progress         | 2026-12-24 21:58:16.299508+00
+ assignee_notified        | romashka | done                | 2026-12-24 21:58:24.275017+00
+ quality_control          | romashka | error_manual_review | 2026-12-24 21:58:48.27903+00
+ assignee_notified        | romashka | transferred_to_crm  | 2026-12-24 21:59:10.308524+00
+ assignee_notified        | romashka | transferred_to_crm  | 2026-12-24 21:59:22.309356+00
+ assignee_notified        | romashka | closed              | 2026-12-24 21:59:38.319316+00
+ assignee_notified        | romashka | transferred_to_crm  | 2026-12-24 21:59:46.319323+00
+ assignee_notified        | vektor   | transferred_to_crm  | 2026-12-24 22:00:02.330235+00
+ assignee_notified        | vektor   | in_progress         | 2026-12-24 22:00:10.321893+00
+ assignee_notified        | vektor   | transferred_to_crm  | 2026-12-24 22:00:18.32302+00
+ sla_approaching          | romashka | in_progress         | 2026-12-24 22:00:29.738261+00
+ result_awaits_sending    | romashka | done                | 2026-12-24 22:00:29.748965+00
+ reminder_not_started     | vektor   | transferred_to_crm  | 2026-12-24 22:00:29.770759+00
+ sla_violated             | vektor   | transferred_to_crm  | 2026-12-24 22:00:29.771239+00
+ manager_escalation       | vektor   | transferred_to_crm  | 2026-12-24 22:00:29.77395+00
+ result_validation_failed | vektor   | in_progress         | 2026-12-24 22:00:29.779672+00
+(16 rows)
+

@@ -28,3 +28,7 @@ exports/
 .idea/
 .vscode/
 .DS_Store
+
+# Presentation build
+presentation/.venv/
+presentation/**/__pycache__/

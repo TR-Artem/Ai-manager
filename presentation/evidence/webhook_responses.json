@@ -1,0 +1,44 @@
+{
+  "redelivery_same_event": {
+    "event_id": "evt_a8a9531319ae45cab9de2c3791b91bb8",
+    "delivery": {
+      "ok": true,
+      "status_code": 200,
+      "response": {
+        "status": "duplicate",
+        "raw_event_id": "24197201-6096-46fd-8634-cd43e3923c05",
+        "message_id": "msg_9d2e6225683c441ea512089fcdf84036"
+      },
+      "error": null
+    }
+  },
+  "unknown_chat_event": {
+    "event": {
+      "event_id": "evt_e9ed71009f0341589133049acd7f62d7",
+      "channel": "telegram",
+      "chat_id": "tg-unknown-777",
+      "chat_type": "group",
+      "message_id": "msg_164acf1a981c4f97a815d881ba71fa4f",
+      "author": {
+        "id": "user-15173",
+        "name": "Неизвестный чат"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Выставите счёт на оплату: сумма 40000",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T22:00:28.599262Z"
+    },
+    "delivery": {
+      "ok": true,
+      "status_code": 202,
+      "response": {
+        "status": "accepted",
+        "raw_event_id": "bae80258-d883-4b64-8c8c-021244c955f2",
+        "message_id": "msg_164acf1a981c4f97a815d881ba71fa4f"
+      },
+      "error": null
+    }
+  }
+}

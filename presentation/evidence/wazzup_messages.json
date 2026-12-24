@@ -1,0 +1,114 @@
+{
+  "messages": [
+    {
+      "message_id": "wz_25aed9396e414565882aec117da0ba69",
+      "channel": "telegram",
+      "chat_id": "tg-demo-001",
+      "text": "Здравствуйте! Ваше обращение зарегистрировано и передано в работу.",
+      "message_type": "text",
+      "status": "accepted",
+      "idempotency_key": "outbound:1cc12489-e60c-46e0-9f63-12f937b2155b:confirmation",
+      "created_at": "2026-12-24T21:58:18.249123Z"
+    },
+    {
+      "message_id": "wz_61800de17fa9476fbaa3dfc66d1ae405",
+      "channel": "telegram",
+      "chat_id": "tg-demo-001",
+      "text": "Здравствуйте! Ваше обращение зарегистрировано и передано в работу.",
+      "message_type": "text",
+      "status": "accepted",
+      "idempotency_key": "outbound:2def69c1-2306-48a6-ace0-f3dfbd61ff17:confirmation",
+      "created_at": "2026-12-24T21:58:26.256279Z"
+    },
+    {
+      "message_id": "wz_7ee38561d7a24913809bc7ef3f31628f",
+      "channel": "telegram",
+      "chat_id": "tg-demo-001",
+      "text": "Здравствуйте! Чтобы корректно обработать обращение, уточните, пожалуйста: сумма, контрагент, основание.",
+      "message_type": "text",
+      "status": "accepted",
+      "idempotency_key": "outbound:269dcc6c-3d0f-4050-a79e-1c8ba41b750e:clarification",
+      "created_at": "2026-12-24T21:59:06.287627Z"
+    },
+    {
+      "message_id": "wz_c2cd115db6e24c74a6887e64e2c69ee1",
+      "channel": "telegram",
+      "chat_id": "tg-demo-001",
+      "text": "Здравствуйте! Ваше обращение зарегистрировано и передано в работу.",
+      "message_type": "text",
+      "status": "accepted",
+      "idempotency_key": "outbound:269dcc6c-3d0f-4050-a79e-1c8ba41b750e:confirmation",
+      "created_at": "2026-12-24T21:59:12.325770Z"
+    },
+    {
+      "message_id": "wz_fcb5d8f46cf940b682387165bc0e4da7",
+      "channel": "telegram",
+      "chat_id": "tg-demo-001",
+      "text": "Здравствуйте! Ваше обращение зарегистрировано и передано в работу.",
+      "message_type": "text",
+      "status": "accepted",
+      "idempotency_key": "outbound:85140354-c584-4f72-a5b7-233da93f5529:confirmation",
+      "created_at": "2026-12-24T21:59:23.934556Z"
+    },
+    {
+      "message_id": "wz_eb7fbd719d72473fa8f4d9cbbe28ef19",
+      "channel": "max",
+      "chat_id": "max-demo-001",
+      "text": "Здравствуйте! Ваше обращение зарегистрировано и передано в работу.",
+      "message_type": "text",
+      "status": "accepted",
+      "idempotency_key": "outbound:28b4ae29-ec47-4afb-a057-822aeaae723f:confirmation",
+      "created_at": "2026-12-24T21:59:40.047137Z"
+    },
+    {
+      "message_id": "wz_d251283a47134c429a52f31f4f0b1801",
+      "channel": "max",
+      "chat_id": "max-demo-001",
+      "text": "Здравствуйте! Ваше обращение зарегистрировано и передано в работу.",
+      "message_type": "text",
+      "status": "accepted",
+      "idempotency_key": "outbound:9fb17ad7-66a4-4da1-8319-f8ddfe265ace:confirmation",
+      "created_at": "2026-12-24T21:59:48.097468Z"
+    },
+    {
+      "message_id": "wz_58683f9c646840e5a76e223d691f7d7b",
+      "channel": "telegram",
+      "chat_id": "tg-vektor-001",
+      "text": "Здравствуйте! Ваше обращение зарегистрировано и передано в работу.",
+      "message_type": "text",
+      "status": "accepted",
+      "idempotency_key": "outbound:831daac1-84ac-43a3-9770-9cfe44b0d132:confirmation",
+      "created_at": "2026-12-24T22:00:04.196880Z"
+    },
+    {
+      "message_id": "wz_f64d3e905e99494186395dd9b72b0532",
+      "channel": "telegram",
+      "chat_id": "tg-vektor-001",
+      "text": "Здравствуйте! Ваше обращение зарегистрировано и передано в работу.",
+      "message_type": "text",
+      "status": "accepted",
+      "idempotency_key": "outbound:86af16a8-bd11-42b4-adff-e51e3c438f44:confirmation",
+      "created_at": "2026-12-24T22:00:12.251523Z"
+    },
+    {
+      "message_id": "wz_b21be83009124e0197b4f23cb753c906",
+      "channel": "max",
+      "chat_id": "max-vektor-001",
+      "text": "Здравствуйте! Ваше обращение зарегистрировано и передано в работу.",
+      "message_type": "text",
+      "status": "accepted",
+      "idempotency_key": "outbound:3f3019e2-7185-4605-be38-9e0bd6fc3ca5:confirmation",
+      "created_at": "2026-12-24T22:00:20.293602Z"
+    },
+    {
+      "message_id": "wz_f5861f65929348bbae72da0080f5ec83",
+      "channel": "telegram",
+      "chat_id": "tg-gromov-001",
+      "text": "Здравствуйте! Чтобы корректно обработать обращение, уточните, пожалуйста: сумма, основание.",
+      "message_type": "text",
+      "status": "accepted",
+      "idempotency_key": "outbound:76d72582-7e41-40b4-8715-f95fdae5ea6d:clarification",
+      "created_at": "2026-12-24T22:00:28.298984Z"
+    }
+  ]
+}

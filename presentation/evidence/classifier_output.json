@@ -1,0 +1,18 @@
+{
+  "reason": "Явная просьба выставить счёт",
+  "summary": "Клиент просит выставить счёт",
+  "urgency": "normal",
+  "category": "realizaciya",
+  "company_id": "d566035e-9bd0-4fb9-b721-4e18c5ba38a2",
+  "confidence": 0.93,
+  "subcategory": "schet",
+  "missing_data": [],
+  "message_class": "task",
+  "required_data": [
+    "amount",
+    "counterparty",
+    "basis"
+  ],
+  "related_case_id": null,
+  "recommended_action": "create_task"
+}

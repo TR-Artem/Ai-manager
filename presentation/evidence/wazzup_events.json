@@ -1,0 +1,625 @@
+{
+  "events": [
+    {
+      "event_id": "evt_a8a9531319ae45cab9de2c3791b91bb8",
+      "channel": "telegram",
+      "chat_id": "tg-demo-001",
+      "chat_type": "group",
+      "message_id": "msg_9d2e6225683c441ea512089fcdf84036",
+      "author": {
+        "id": "user-14042",
+        "name": "Ольга Смирнова"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Выставите счёт на оплату: сумма 250000, контрагент ООО Ромашка, договор 12",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T21:58:10.333548Z",
+      "deliveries": [
+        {
+          "id": 1,
+          "event_id": "evt_a8a9531319ae45cab9de2c3791b91bb8",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "24197201-6096-46fd-8634-cd43e3923c05",
+            "message_id": "msg_9d2e6225683c441ea512089fcdf84036"
+          },
+          "error": null,
+          "created_at": "2026-12-24T21:58:10.377400Z"
+        },
+        {
+          "id": 19,
+          "event_id": "evt_a8a9531319ae45cab9de2c3791b91bb8",
+          "ok": true,
+          "status_code": 200,
+          "response": {
+            "status": "duplicate",
+            "raw_event_id": "24197201-6096-46fd-8634-cd43e3923c05",
+            "message_id": "msg_9d2e6225683c441ea512089fcdf84036"
+          },
+          "error": null,
+          "created_at": "2026-12-24T22:00:28.593070Z"
+        }
+      ]
+    },
+    {
+      "event_id": "evt_13afa266a6fa4743bd0a04e5fadb29f3",
+      "channel": "telegram",
+      "chat_id": "tg-demo-001",
+      "chat_type": "group",
+      "message_id": "msg_73993ccc98cc4e438ca41bef4bf2144b",
+      "author": {
+        "id": "user-14042",
+        "name": "Ольга Смирнова"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Подготовьте акт сверки с контрагентом за первое полугодие",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T21:58:18.398504Z",
+      "deliveries": [
+        {
+          "id": 2,
+          "event_id": "evt_13afa266a6fa4743bd0a04e5fadb29f3",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "1fe160a8-b696-4a20-9287-3887be1952c2",
+            "message_id": "msg_73993ccc98cc4e438ca41bef4bf2144b"
+          },
+          "error": null,
+          "created_at": "2026-12-24T21:58:18.432894Z"
+        }
+      ]
+    },
+    {
+      "event_id": "evt_9a6b12ecc99c463183c34136d4de4e78",
+      "channel": "telegram",
+      "chat_id": "tg-demo-001",
+      "chat_type": "group",
+      "message_id": "msg_302f7c4a3d0b4c22bcd5a251627e0e80",
+      "author": {
+        "id": "user-14042",
+        "name": "Ольга Смирнова"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Здравствуйте, когда будет УПД по последней отгрузке?",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T21:58:26.451363Z",
+      "deliveries": [
+        {
+          "id": 3,
+          "event_id": "evt_9a6b12ecc99c463183c34136d4de4e78",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "19c6f9ba-5335-4755-b16c-8bae76e7d208",
+            "message_id": "msg_302f7c4a3d0b4c22bcd5a251627e0e80"
+          },
+          "error": null,
+          "created_at": "2026-12-24T21:58:26.482080Z"
+        }
+      ]
+    },
+    {
+      "event_id": "evt_4e0fd2addd6c4fee938beb9a0af1722d",
+      "channel": "telegram",
+      "chat_id": "tg-demo-001",
+      "chat_type": "group",
+      "message_id": "msg_2378bf7ca5a74f1b8bcc7f79389ef10a",
+      "author": {
+        "id": "user-14042",
+        "name": "Ольга Смирнова"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Спасибо, документы получили, всё принято",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T21:58:34.499076Z",
+      "deliveries": [
+        {
+          "id": 4,
+          "event_id": "evt_4e0fd2addd6c4fee938beb9a0af1722d",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "3f14590d-7799-41f1-9934-3c51e80f7c08",
+            "message_id": "msg_2378bf7ca5a74f1b8bcc7f79389ef10a"
+          },
+          "error": null,
+          "created_at": "2026-12-24T21:58:34.527124Z"
+        }
+      ]
+    },
+    {
+      "event_id": "evt_a42ae49688a54023a2c437a2efd361c4",
+      "channel": "telegram",
+      "chat_id": "tg-demo-001",
+      "chat_type": "group",
+      "message_id": "msg_253b1c8a7583464bb0644d54b4ec7c36",
+      "author": {
+        "id": "user-14042",
+        "name": "Ольга Смирнова"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Почему до сих пор не выполнена задача по договору 12? Это уже претензия",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T21:58:42.548817Z",
+      "deliveries": [
+        {
+          "id": 5,
+          "event_id": "evt_a42ae49688a54023a2c437a2efd361c4",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "f5f01bac-864f-434c-bba5-943dafb21408",
+            "message_id": "msg_253b1c8a7583464bb0644d54b4ec7c36"
+          },
+          "error": null,
+          "created_at": "2026-12-24T21:58:42.587066Z"
+        }
+      ]
+    },
+    {
+      "event_id": "evt_e9f5bd54a3de49dd898d1558b4d985c2",
+      "channel": "telegram",
+      "chat_id": "tg-demo-001",
+      "chat_type": "group",
+      "message_id": "msg_4aab9a08ebe545e5aa7812b89210b94f",
+      "author": {
+        "id": "user-14042",
+        "name": "Ольга Смирнова"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Сделайте как в прошлый раз, пожалуйста",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T21:58:50.601600Z",
+      "deliveries": [
+        {
+          "id": 6,
+          "event_id": "evt_e9f5bd54a3de49dd898d1558b4d985c2",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "99e1387c-4753-44d2-a76e-4e457e07099b",
+            "message_id": "msg_4aab9a08ebe545e5aa7812b89210b94f"
+          },
+          "error": null,
+          "created_at": "2026-12-24T21:58:50.638364Z"
+        }
+      ]
+    },
+    {
+      "event_id": "evt_7fad03fff84543a4a74b6e337dc1ee65",
+      "channel": "telegram",
+      "chat_id": "tg-demo-001",
+      "chat_type": "group",
+      "message_id": "msg_26de98af958c4011bbf7affe92f6efed",
+      "author": {
+        "id": "user-14042",
+        "name": "Ольга Смирнова"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Выставите счёт на оплату",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T21:58:58.661701Z",
+      "deliveries": [
+        {
+          "id": 7,
+          "event_id": "evt_7fad03fff84543a4a74b6e337dc1ee65",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "50748b17-7471-47d3-93c0-b02a5c46bd10",
+            "message_id": "msg_26de98af958c4011bbf7affe92f6efed"
+          },
+          "error": null,
+          "created_at": "2026-12-24T21:58:58.697107Z"
+        }
+      ]
+    },
+    {
+      "event_id": "evt_c9ea938f367c4a1399e17a81632082f3",
+      "channel": "telegram",
+      "chat_id": "tg-demo-001",
+      "chat_type": "group",
+      "message_id": "msg_6bc16d2ccf304936aa7fc1a9a87280be",
+      "author": {
+        "id": "user-14042",
+        "name": "Ольга Смирнова"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Сумма 80000, контрагент ИП Иванов, договор 45, основание — оказание услуг",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T21:59:06.715290Z",
+      "deliveries": [
+        {
+          "id": 8,
+          "event_id": "evt_c9ea938f367c4a1399e17a81632082f3",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "22e32bb4-2685-4105-b905-a4d5cbb4580d",
+            "message_id": "msg_6bc16d2ccf304936aa7fc1a9a87280be"
+          },
+          "error": null,
+          "created_at": "2026-12-24T21:59:06.745352Z"
+        }
+      ]
+    },
+    {
+      "event_id": "evt_8136aa9f0442403ea39b96b97cabd84f",
+      "channel": "telegram",
+      "chat_id": "tg-demo-001",
+      "chat_type": "group",
+      "message_id": "msg_88089afd157b4d74899c311f4d6f1aea",
+      "author": {
+        "id": "user-14042",
+        "name": "Ольга Смирнова"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Подготовьте платёж на 15000 рублей",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T21:59:14.768301Z",
+      "deliveries": [
+        {
+          "id": 9,
+          "event_id": "evt_8136aa9f0442403ea39b96b97cabd84f",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "974bcb86-947b-412a-be6a-e004861dc122",
+            "message_id": "msg_88089afd157b4d74899c311f4d6f1aea"
+          },
+          "error": null,
+          "created_at": "2026-12-24T21:59:14.800937Z"
+        }
+      ]
+    },
+    {
+      "event_id": "evt_6e36866c3b2b482883ea886ca7c40c74",
+      "channel": "telegram",
+      "chat_id": "tg-demo-001",
+      "chat_type": "group",
+      "message_id": "msg_61bc9ccd26ee4f0db1b85670cfbf0551",
+      "author": {
+        "id": "user-14042",
+        "name": "Ольга Смирнова"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "контрагент ООО Ромашка, срок до пятницы",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T21:59:15.816304Z",
+      "deliveries": [
+        {
+          "id": 10,
+          "event_id": "evt_6e36866c3b2b482883ea886ca7c40c74",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "403dfb9f-0bbf-4b36-aaba-86c32bd266d9",
+            "message_id": "msg_61bc9ccd26ee4f0db1b85670cfbf0551"
+          },
+          "error": null,
+          "created_at": "2026-12-24T21:59:15.853812Z"
+        }
+      ]
+    },
+    {
+      "event_id": "evt_b8329c53d44b46c8bc2c4154eb344819",
+      "channel": "telegram",
+      "chat_id": "tg-demo-001",
+      "chat_type": "group",
+      "message_id": "msg_5d564f35415546bbbd963320fc914c95",
+      "author": {
+        "id": "user-14042",
+        "name": "Ольга Смирнова"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Консультация по налогам: нужно ли восстанавливать НДС с аванса?",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T21:59:23.872397Z",
+      "deliveries": [
+        {
+          "id": 11,
+          "event_id": "evt_b8329c53d44b46c8bc2c4154eb344819",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "47688795-aefb-47f2-a994-850a6e3d6a9f",
+            "message_id": "msg_5d564f35415546bbbd963320fc914c95"
+          },
+          "error": null,
+          "created_at": "2026-12-24T21:59:23.914811Z"
+        }
+      ]
+    },
+    {
+      "event_id": "evt_4bf12e60e6fe4602b0d5d2158a0215b3",
+      "channel": "max",
+      "chat_id": "max-demo-001",
+      "chat_type": "group",
+      "message_id": "msg_5e610a16c8654cbab6320671ae4f330e",
+      "author": {
+        "id": "user-12934",
+        "name": "Игорь Лебедев"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Нужна выписка по расчётному счёту за март",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T21:59:31.933125Z",
+      "deliveries": [
+        {
+          "id": 12,
+          "event_id": "evt_4bf12e60e6fe4602b0d5d2158a0215b3",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "7b29e5e6-e56a-4cd2-940f-1d83ec7740ff",
+            "message_id": "msg_5e610a16c8654cbab6320671ae4f330e"
+          },
+          "error": null,
+          "created_at": "2026-12-24T21:59:31.968008Z"
+        }
+      ]
+    },
+    {
+      "event_id": "evt_fa5fe63977ef4b38b4b04a7790705af1",
+      "channel": "max",
+      "chat_id": "max-demo-001",
+      "chat_type": "group",
+      "message_id": "msg_495b58e2ae284f4398e3c84614163363",
+      "author": {
+        "id": "user-12934",
+        "name": "Игорь Лебедев"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Подскажите, как подписать документ в ЭДО?",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T21:59:39.989019Z",
+      "deliveries": [
+        {
+          "id": 13,
+          "event_id": "evt_fa5fe63977ef4b38b4b04a7790705af1",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "22be3ad0-597d-4e34-b0e1-df1540381ef0",
+            "message_id": "msg_495b58e2ae284f4398e3c84614163363"
+          },
+          "error": null,
+          "created_at": "2026-12-24T21:59:40.022760Z"
+        }
+      ]
+    },
+    {
+      "event_id": "evt_3dbca5cad55041608158174c8e3bfe26",
+      "channel": "max",
+      "chat_id": "max-demo-001",
+      "chat_type": "group",
+      "message_id": "msg_5099a4bc92bb41ceb792956f177268f1",
+      "author": {
+        "id": "user-12934",
+        "name": "Игорь Лебедев"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Спасибо за помощь!",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T21:59:48.037815Z",
+      "deliveries": [
+        {
+          "id": 14,
+          "event_id": "evt_3dbca5cad55041608158174c8e3bfe26",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "7d3d5c12-5c58-4367-b206-68c92b8e832e",
+            "message_id": "msg_5099a4bc92bb41ceb792956f177268f1"
+          },
+          "error": null,
+          "created_at": "2026-12-24T21:59:48.073013Z"
+        }
+      ]
+    },
+    {
+      "event_id": "evt_06dcfe870e2041969d8214ee78fe4ad2",
+      "channel": "telegram",
+      "chat_id": "tg-vektor-001",
+      "chat_type": "group",
+      "message_id": "msg_cda6241e6a254fb6a398b4ef83edd3fd",
+      "author": {
+        "id": "user-12938",
+        "name": "Марина Орлова"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Просим выставить счёт на 50000 руб. для ООО Вектор на основании договора №7",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T21:59:56.087182Z",
+      "deliveries": [
+        {
+          "id": 15,
+          "event_id": "evt_06dcfe870e2041969d8214ee78fe4ad2",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "722f5716-21b2-42cc-827f-a67d6ba02a3b",
+            "message_id": "msg_cda6241e6a254fb6a398b4ef83edd3fd"
+          },
+          "error": null,
+          "created_at": "2026-12-24T21:59:56.122171Z"
+        }
+      ]
+    },
+    {
+      "event_id": "evt_8fdc7c525c124c5fa93234cec3b95005",
+      "channel": "telegram",
+      "chat_id": "tg-vektor-001",
+      "chat_type": "group",
+      "message_id": "msg_06438bc9d8424449a54771e54e10af32",
+      "author": {
+        "id": "user-12938",
+        "name": "Марина Орлова"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Отправьте акт сверки по почте",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T22:00:04.140647Z",
+      "deliveries": [
+        {
+          "id": 16,
+          "event_id": "evt_8fdc7c525c124c5fa93234cec3b95005",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "b495925c-3bae-4238-b945-6f3babc8c00a",
+            "message_id": "msg_06438bc9d8424449a54771e54e10af32"
+          },
+          "error": null,
+          "created_at": "2026-12-24T22:00:04.171681Z"
+        }
+      ]
+    },
+    {
+      "event_id": "evt_2c7f55cdc2ed4dfba91d07472fbee3f3",
+      "channel": "max",
+      "chat_id": "max-vektor-001",
+      "chat_type": "group",
+      "message_id": "msg_4616276ab032418585942949b6373350",
+      "author": {
+        "id": "user-11872",
+        "name": "Денис Коваль"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Подготовьте налоговый платёж по НДФЛ на 12000 рублей",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T22:00:12.189634Z",
+      "deliveries": [
+        {
+          "id": 17,
+          "event_id": "evt_2c7f55cdc2ed4dfba91d07472fbee3f3",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "30f8170e-50dc-43e6-b82b-bb39b68bcfc2",
+            "message_id": "msg_4616276ab032418585942949b6373350"
+          },
+          "error": null,
+          "created_at": "2026-12-24T22:00:12.226112Z"
+        }
+      ]
+    },
+    {
+      "event_id": "evt_7bc0b8817cb643c4aa5ff458257bea6e",
+      "channel": "telegram",
+      "chat_id": "tg-gromov-001",
+      "chat_type": "group",
+      "message_id": "msg_15f1b86d997b4ef1b2493eaf692a559b",
+      "author": {
+        "id": "user-11854",
+        "name": "Павел Громов"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Счёт на оплату для ИП Громов",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T22:00:20.247016Z",
+      "deliveries": [
+        {
+          "id": 18,
+          "event_id": "evt_7bc0b8817cb643c4aa5ff458257bea6e",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "33463465-d5fb-4343-bd00-d73ee060bdee",
+            "message_id": "msg_15f1b86d997b4ef1b2493eaf692a559b"
+          },
+          "error": null,
+          "created_at": "2026-12-24T22:00:20.281221Z"
+        }
+      ]
+    },
+    {
+      "event_id": "evt_e9ed71009f0341589133049acd7f62d7",
+      "channel": "telegram",
+      "chat_id": "tg-unknown-777",
+      "chat_type": "group",
+      "message_id": "msg_164acf1a981c4f97a815d881ba71fa4f",
+      "author": {
+        "id": "user-15173",
+        "name": "Неизвестный чат"
+      },
+      "direction": "inbound",
+      "type": "text",
+      "text": "Выставите счёт на оплату: сумма 40000",
+      "quote": null,
+      "attachments": [],
+      "timestamp": "2026-12-24T22:00:28.599262Z",
+      "deliveries": [
+        {
+          "id": 20,
+          "event_id": "evt_e9ed71009f0341589133049acd7f62d7",
+          "ok": true,
+          "status_code": 202,
+          "response": {
+            "status": "accepted",
+            "raw_event_id": "bae80258-d883-4b64-8c8c-021244c955f2",
+            "message_id": "msg_164acf1a981c4f97a815d881ba71fa4f"
+          },
+          "error": null,
+          "created_at": "2026-12-24T22:00:28.612041Z"
+        }
+      ]
+    }
+  ]
+}
