@@ -1,0 +1,9 @@
+/* Дополнительные стили поверх Tailwind (этап 1 — минимум). */
+
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}

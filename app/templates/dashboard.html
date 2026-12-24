@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}AI-диспетчер · Обзор{% endblock %}
+
+{% block content %}
+<header class="mb-8">
+    <h1 class="text-3xl font-bold">AI-диспетчер</h1>
+    <p class="text-slate-500 mt-1">
+        Приём, классификация и маршрутизация клиентских обращений
+    </p>
+</header>
+
+<section class="grid gap-4 md:grid-cols-2">
+    <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div class="flex items-center gap-2 mb-2">
+            <span class="inline-block h-3 w-3 rounded-full bg-emerald-500"></span>
+            <h2 class="font-semibold">Статус</h2>
+        </div>
+        <p class="text-slate-600">Этап 1: инфраструктура готова</p>
+        <p class="text-sm text-slate-400 mt-1">
+            Схема БД, миграции, seed, FastAPI, Celery и мок-сервисы подняты.
+        </p>
+    </div>
+
+    <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="font-semibold mb-2">Служебные ссылки</h2>
+        <ul class="space-y-2 text-sm">
+            <li><a href="/docs" class="text-blue-600 hover:underline">Swagger UI (/docs)</a></li>
+            <li><a href="/health/live" class="text-blue-600 hover:underline">Health: live</a></li>
+            <li><a href="/health/ready" class="text-blue-600 hover:underline">Health: ready</a></li>
+            <li><a href="{{ settings.MOCK_WAZZUP_URL }}/health" class="text-blue-600 hover:underline">Mock Wazzup</a></li>
+            <li><a href="{{ settings.MOCK_BITRIX24_URL }}/health" class="text-blue-600 hover:underline">Mock Bitrix24</a></li>
+        </ul>
+    </div>
+</section>
+{% endblock %}
