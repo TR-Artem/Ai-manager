@@ -603,6 +603,8 @@ def build() -> None:
     prs.slide_width = Inches(13.333)
     prs.slide_height = Inches(7.5)
     prs.core_properties.author = ""
+    prs.core_properties.last_modified_by = ""
+    prs.core_properties.comments = ""
     prs.core_properties.title = "AI-диспетчер клиентских обращений"
     builders = [
         slide_title, slide_problem, slide_done, slide_architecture, slide_webhook, slide_classifier,
