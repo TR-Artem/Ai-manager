@@ -1,0 +1,48 @@
+{"id": "s01", "text": "Здравствуйте, выставите счёт на оплату", "expected": {"message_class": "task", "category": "realizaciya", "subcategory": "schet", "recommended_action": "clarify_client", "missing_required": true}}
+{"id": "s02", "text": "Просим выставить счёт на 50000 руб. для ООО Ромашка на основании договора №12", "expected": {"message_class": "task", "category": "realizaciya", "subcategory": "schet", "recommended_action": "create_task", "missing_required": false}}
+{"id": "s03", "text": "Нужен счёт на оплату от ООО Лютик, сумма 120000, договор 45", "expected": {"message_class": "task", "category": "realizaciya", "subcategory": "schet", "recommended_action": "create_task", "missing_required": false}}
+{"id": "s04", "text": "Выставите счет, пожалуйста", "expected": {"message_class": "task", "category": "realizaciya", "subcategory": "schet", "recommended_action": "clarify_client", "missing_required": true}}
+{"id": "s05", "text": "Счёт на оплату для ИП Иванов", "expected": {"message_class": "task", "category": "realizaciya", "subcategory": "schet", "recommended_action": "clarify_client", "missing_required": true}}
+{"id": "s06", "text": "Подготовьте счёт на основании договора 7", "expected": {"message_class": "task", "category": "realizaciya", "subcategory": "schet", "recommended_action": "clarify_client", "missing_required": true}}
+{"id": "s07", "text": "Когда будет УПД по последней отгрузке?", "expected": {"message_class": "clarification", "category": "realizaciya", "subcategory": "upd", "recommended_action": "append_to_case"}}
+{"id": "s08", "text": "УПД когда отправите?", "expected": {"message_class": "clarification", "category": "realizaciya", "subcategory": "upd", "recommended_action": "append_to_case"}}
+{"id": "s09", "text": "Акт сверки, пожалуйста, за первое полугодие", "expected": {"message_class": "task", "category": "akty_sverki", "subcategory": "podgotovka", "recommended_action": "create_task"}}
+{"id": "s10", "text": "Нужен акт сверки с контрагентом", "expected": {"message_class": "task", "category": "akty_sverki", "subcategory": "podgotovka", "recommended_action": "create_task"}}
+{"id": "s11", "text": "Отправьте акт сверки по почте", "expected": {"message_class": "task", "category": "akty_sverki", "subcategory": "otpravka", "recommended_action": "create_task"}}
+{"id": "s12", "text": "Запросите акт сверки у контрагента", "expected": {"message_class": "task", "category": "akty_sverki", "subcategory": "zapros", "recommended_action": "create_task"}}
+{"id": "s13", "text": "Подготовьте платёж на 15000 рублей", "expected": {"message_class": "task", "category": "kaznacheystvo", "subcategory": "platezh", "recommended_action": "create_task"}}
+{"id": "s14", "text": "Нужно сделать платеж контрагенту", "expected": {"message_class": "task", "category": "kaznacheystvo", "subcategory": "platezh", "recommended_action": "create_task"}}
+{"id": "s15", "text": "Проверьте платёж по договору", "expected": {"message_class": "task", "category": "kaznacheystvo", "subcategory": "platezh", "recommended_action": "create_task"}}
+{"id": "s16", "text": "Отправьте документы по ЭДО", "expected": {"message_class": "task", "category": "edo", "subcategory": "otpravka", "recommended_action": "create_task"}}
+{"id": "s17", "text": "Пожалуйста, подпишите документ в ЭДО", "expected": {"message_class": "task", "category": "edo", "subcategory": "podpisanie", "recommended_action": "create_task"}}
+{"id": "s18", "text": "Нужно подписать документ", "expected": {"message_class": "task", "category": "edo", "subcategory": "podpisanie", "recommended_action": "create_task"}}
+{"id": "s19", "text": "Ошибка в ЭДО при отправке документа", "expected": {"message_class": "task", "category": "edo", "subcategory": "oshibka_dokumentooborota", "recommended_action": "create_task"}}
+{"id": "s20", "text": "Получите документ через ЭДО", "expected": {"message_class": "task", "category": "edo", "subcategory": "poluchenie", "recommended_action": "create_task"}}
+{"id": "s21", "text": "Какой налог платить при УСН?", "expected": {"message_class": "consultation", "category": "konsultacii", "subcategory": "nalogovye", "recommended_action": "create_task"}}
+{"id": "s22", "text": "Подскажите, нужно ли платить налог с аванса", "expected": {"message_class": "consultation", "category": "konsultacii", "subcategory": "nalogovye", "recommended_action": "create_task"}}
+{"id": "s23", "text": "Вопрос по налогам: можно ли учесть расходы?", "expected": {"message_class": "consultation", "category": "konsultacii", "subcategory": "nalogovye", "recommended_action": "create_task"}}
+{"id": "s24", "text": "Пришло налоговое требование из ИФНС", "expected": {"message_class": "task", "category": "nalogi", "subcategory": "trebovanie", "recommended_action": "create_task"}}
+{"id": "s25", "text": "Претензия: почему не выполнена работа?", "expected": {"message_class": "claim", "category": "prochee", "subcategory": "nestandartnye_obrashcheniya", "recommended_action": "escalate_human"}}
+{"id": "s26", "text": "Выставляю претензию по срокам", "expected": {"message_class": "claim", "category": "prochee", "subcategory": "nestandartnye_obrashcheniya", "recommended_action": "escalate_human"}}
+{"id": "s27", "text": "Почему не выполнена оплата?", "expected": {"message_class": "claim", "category": "prochee", "subcategory": "nestandartnye_obrashcheniya", "recommended_action": "escalate_human"}}
+{"id": "s28", "text": "Спасибо, всё получили", "expected": {"message_class": "informational", "category": "prochee", "subcategory": "nestandartnye_obrashcheniya", "recommended_action": "no_action"}}
+{"id": "s29", "text": "Благодарим за оперативность", "expected": {"message_class": "informational", "category": "prochee", "subcategory": "nestandartnye_obrashcheniya", "recommended_action": "no_action"}}
+{"id": "s30", "text": "Здравствуйте!", "expected": {"message_class": "informational", "category": "prochee", "subcategory": "nestandartnye_obrashcheniya", "recommended_action": "no_action"}}
+{"id": "s31", "text": "Добрый день", "expected": {"message_class": "informational", "category": "prochee", "subcategory": "nestandartnye_obrashcheniya", "recommended_action": "no_action"}}
+{"id": "s32", "text": "Сделайте как в прошлый раз", "expected": {"message_class": "ambiguous", "category": "prochee", "subcategory": "nestandartnye_obrashcheniya", "recommended_action": "escalate_human"}}
+{"id": "s33", "text": "Оформите всё как в прошлом месяце", "expected": {"message_class": "ambiguous", "category": "prochee", "subcategory": "nestandartnye_obrashcheniya", "recommended_action": "escalate_human"}}
+{"id": "s34", "text": "Сделайте как обычно", "expected": {"message_class": "ambiguous", "category": "prochee", "subcategory": "nestandartnye_obrashcheniya", "recommended_action": "escalate_human"}}
+{"id": "s35", "text": "Дополнительно сообщаю: договор подписан", "expected": {"message_class": "addition", "category": "prochee", "subcategory": "nestandartnye_obrashcheniya", "recommended_action": "append_to_case"}}
+{"id": "s36", "text": "В дополнение к заявке: срок сдачи переносится", "expected": {"message_class": "addition", "category": "prochee", "subcategory": "nestandartnye_obrashcheniya", "recommended_action": "append_to_case"}}
+{"id": "s37", "text": "Уточняю: оплата будет завтра", "expected": {"message_class": "clarification", "category": "prochee", "subcategory": "nestandartnye_obrashcheniya", "recommended_action": "append_to_case"}}
+{"id": "s38", "text": "Уточнение по обращению: нужны ещё документы", "expected": {"message_class": "clarification", "category": "prochee", "subcategory": "nestandartnye_obrashcheniya", "recommended_action": "append_to_case"}}
+{"id": "s39", "text": "Организуйте встречу с бухгалтером", "expected": {"message_class": "task", "category": "prochee", "subcategory": "nestandartnye_obrashcheniya", "recommended_action": "create_task"}}
+{"id": "s40", "text": "Передайте информацию руководителю", "expected": {"message_class": "task", "category": "prochee", "subcategory": "nestandartnye_obrashcheniya", "recommended_action": "create_task"}}
+{"id": "s41", "text": "Нужен закрывающий акт", "expected": {"message_class": "task", "category": "realizaciya", "subcategory": "akt", "recommended_action": "create_task"}}
+{"id": "s42", "text": "Подготовьте корректировочный документ", "expected": {"message_class": "task", "category": "realizaciya", "subcategory": "korrektirovochny_dokument", "recommended_action": "create_task"}}
+{"id": "s43", "text": "Нужна банковская выписка за март", "expected": {"message_class": "task", "category": "kaznacheystvo", "subcategory": "vypiska", "recommended_action": "create_task"}}
+{"id": "s44", "text": "Нужно сделать налоговый платёж", "expected": {"message_class": "task", "category": "kaznacheystvo", "subcategory": "nalogovyy_platezh", "recommended_action": "create_task"}}
+{"id": "s45", "text": "Проверка оплаты: платёж ушёл?", "expected": {"message_class": "task", "category": "kaznacheystvo", "subcategory": "proverka_oplaty", "recommended_action": "create_task"}}
+{"id": "s46", "text": "Нужна консультация бухгалтера", "expected": {"message_class": "consultation", "category": "konsultacii", "subcategory": "buhgalterskie", "recommended_action": "create_task"}}
+{"id": "s47", "text": "Подскажите, как оформить договор с контрагентом?", "expected": {"message_class": "task", "category": "prochee", "subcategory": "nestandartnye_obrashcheniya", "recommended_action": "create_task"}}
+{"id": "s48", "text": "Спасибо, выставите счёт на следующей неделе", "expected": {"message_class": "task", "category": "realizaciya", "subcategory": "schet", "recommended_action": "clarify_client", "missing_required": true}}

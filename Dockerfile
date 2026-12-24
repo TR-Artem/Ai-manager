@@ -21,11 +21,12 @@ COPY alembic ./alembic
 COPY tests ./tests
 COPY docs ./docs
 
-RUN pip install --no-cache-dir ".[dev]"
+RUN pip install --no-cache-dir ".[dev]" && rm -rf build
 
-# Запуск от непривилегированного пользователя.
+# Запуск от непривилегированного пользователя. /data — точка монтирования
+# volume'ов моков, каталог должен быть доступен пользователю app.
 RUN addgroup --system app && adduser --system --ingroup app app
-RUN chown -R app:app /app
+RUN mkdir -p /data && chown -R app:app /app /data
 USER app
 
 EXPOSE 8000

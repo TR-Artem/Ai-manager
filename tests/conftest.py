@@ -1,15 +1,20 @@
-"""Фикстуры pytest: тестовая БД (изолированная схема) и HTTP-клиент."""
+"""Фикстуры pytest: тестовая БД (изолированная схема) и HTTP-клиенты."""
 
 from __future__ import annotations
+
+from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+import app.api.routes.webhooks as webhooks_module
 import app.models  # noqa: F401  (регистрирует все модели в Base.metadata)
 from app.core.config import settings
 from app.db.base import Base
+from app.db.seed import seed
+from app.db.session import get_db
 from app.main import app
 
 
@@ -24,7 +29,12 @@ def test_engine():
 def db_session(test_engine) -> Session:
     """Сессия на изолированной тестовой схеме (create_all/drop_all на каждый тест)."""
     Base.metadata.create_all(test_engine)
-    session_factory = sessionmaker(bind=test_engine, autoflush=False, autocommit=False)
+    session_factory = sessionmaker(
+        bind=test_engine,
+        autoflush=False,
+        autocommit=False,
+        expire_on_commit=False,
+    )
     session = session_factory()
     try:
         yield session
@@ -34,6 +44,41 @@ def db_session(test_engine) -> Session:
 
 
 @pytest.fixture()
+def seeded_db(db_session: Session) -> Session:
+    """Тестовая сессия с идемпотентным seed демо-данных."""
+    seed(db_session)
+    return db_session
+
+
+@pytest.fixture()
 def client():
     with TestClient(app) as test_client:
         yield test_client
+
+
+class _DummyDispatch:
+    """Заглушка Celery-задачи dispatch_outbox для тестов без Redis."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def delay(self, *args, **kwargs) -> None:
+        self.calls += 1
+
+
+@pytest.fixture()
+def api_client(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    """HTTP-клиент приложения с подменой get_db на тестовую сессию."""
+
+    def _override_get_db() -> Iterator[Session]:
+        yield db_session
+
+    dummy_dispatch = _DummyDispatch()
+    monkeypatch.setattr(webhooks_module, "dispatch_outbox", dummy_dispatch)
+    app.dependency_overrides[get_db] = _override_get_db
+    try:
+        with TestClient(app) as test_client:
+            test_client.dummy_dispatch = dummy_dispatch  # type: ignore[attr-defined]
+            yield test_client
+    finally:
+        app.dependency_overrides.pop(get_db, None)

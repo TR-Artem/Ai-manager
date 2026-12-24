@@ -10,10 +10,24 @@ x-app-env: &app-env
   JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret}
   MOCK_WAZZUP_URL: ${MOCK_WAZZUP_URL:-http://mock-wazzup:8001}
   MOCK_BITRIX24_URL: ${MOCK_BITRIX24_URL:-http://mock-bitrix24:8002}
+  API_WEBHOOK_URL: ${API_WEBHOOK_URL:-http://api:8000/api/v1/webhooks/wazzup}
+  BITRIX_WEBHOOK_TOKEN: ${BITRIX_WEBHOOK_TOKEN:-dev-bitrix-token}
+  MOCK_WAZZUP_DB: ${MOCK_WAZZUP_DB:-/data/wazzup.sqlite3}
+  MOCK_BITRIX24_DB: ${MOCK_BITRIX24_DB:-/data/bitrix24.sqlite3}
+  WEBHOOK_TIMEOUT_SECONDS: ${WEBHOOK_TIMEOUT_SECONDS:-10}
+  OUTBOX_LEASE_SECONDS: ${OUTBOX_LEASE_SECONDS:-300}
+  OUTBOX_BASE_BACKOFF_SECONDS: ${OUTBOX_BASE_BACKOFF_SECONDS:-5}
+  OUTBOX_MAX_BACKOFF_SECONDS: ${OUTBOX_MAX_BACKOFF_SECONDS:-300}
+  OUTBOX_DISPATCH_BATCH_SIZE: ${OUTBOX_DISPATCH_BATCH_SIZE:-50}
+  OUTBOX_RECOVERY_INTERVAL_SECONDS: ${OUTBOX_RECOVERY_INTERVAL_SECONDS:-60}
   LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+  LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
   LLM_MODEL: ${LLM_MODEL:-}
   LLM_API_KEY: ${LLM_API_KEY:-}
   LLM_MODE: ${LLM_MODE:-stub}
+  LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-30}
+  LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0}
+  LLM_MAX_OUTPUT_TOKENS: ${LLM_MAX_OUTPUT_TOKENS:-1024}
   CONFIDENCE_AUTO_THRESHOLD: ${CONFIDENCE_AUTO_THRESHOLD:-0.90}
   CONFIDENCE_MANUAL_THRESHOLD: ${CONFIDENCE_MANUAL_THRESHOLD:-0.70}
   GROUPING_WINDOW_SECONDS: ${GROUPING_WINDOW_SECONDS:-45}
@@ -80,10 +94,28 @@ services:
       redis:
         condition: service_healthy
 
+  beat:
+    build: .
+    command: >
+      celery -A app.worker.celery_app beat --loglevel=info
+      --schedule=/tmp/celerybeat-schedule
+    environment: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   mock-wazzup:
     build: .
     command: uvicorn mocks.wazzup.main:app --host 0.0.0.0 --port 8001
-    environment: *app-env
+    environment:
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-dev-webhook-secret}
+      API_WEBHOOK_URL: ${API_WEBHOOK_URL:-http://api:8000/api/v1/webhooks/wazzup}
+      MOCK_WAZZUP_DB: ${MOCK_WAZZUP_DB:-/data/wazzup.sqlite3}
+      WEBHOOK_TIMEOUT_SECONDS: ${WEBHOOK_TIMEOUT_SECONDS:-10}
+    volumes:
+      - mock_wazzup_data:/data
     ports:
       - "${MOCK_WAZZUP_PORT:-8001}:8001"
     healthcheck:
@@ -96,7 +128,11 @@ services:
   mock-bitrix24:
     build: .
     command: uvicorn mocks.bitrix24.main:app --host 0.0.0.0 --port 8002
-    environment: *app-env
+    environment:
+      BITRIX_WEBHOOK_TOKEN: ${BITRIX_WEBHOOK_TOKEN:-dev-bitrix-token}
+      MOCK_BITRIX24_DB: ${MOCK_BITRIX24_DB:-/data/bitrix24.sqlite3}
+    volumes:
+      - mock_bitrix24_data:/data
     ports:
       - "${MOCK_BITRIX24_PORT:-8002}:8002"
     healthcheck:
@@ -108,3 +144,5 @@ services:
 
 volumes:
   pgdata:
+  mock_wazzup_data:
+  mock_bitrix24_data:

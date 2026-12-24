@@ -1,4 +1,4 @@
-"""Celery-приложение (broker/backend — Redis)."""
+"""Celery-приложение (broker/backend — Redis) и beat schedule."""
 
 from __future__ import annotations
 
@@ -21,4 +21,14 @@ celery_app.conf.update(
     enable_utc=True,
     task_track_started=True,
     broker_connection_retry_on_startup=True,
+    beat_schedule={
+        "dispatch-outbox": {
+            "task": "app.worker.tasks.dispatch_outbox",
+            "schedule": 2.0,
+        },
+        "recover-stuck-outbox": {
+            "task": "app.worker.tasks.recover_stuck_outbox",
+            "schedule": settings.OUTBOX_RECOVERY_INTERVAL_SECONDS,
+        },
+    },
 )
