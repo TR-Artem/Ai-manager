@@ -17,6 +17,7 @@ from app.models import (
     Chat,
     InboundMessage,
     ManualReviewItem,
+    OutboundMessage,
     OutboxMessage,
     RawEvent,
 )
@@ -25,10 +26,13 @@ from app.models.enums import (
     EventStatus,
     ManualReviewReason,
     ManualReviewStatus,
+    MessageDirection,
     OutboxStatus,
 )
 from app.services.audit import record_audit
+from app.services.bitrix_client import BitrixPermanentError
 from app.services.classifier.llm import LLMPermanentError
+from app.services.wazzup_client import WazzupPermanentError
 
 logger = logging.getLogger("app.outbox")
 
@@ -132,6 +136,36 @@ def _run_handler(db: Session, topic: str, payload: dict[str, Any]) -> None:
         if not inbound_message_id:
             raise ValueError("В payload inbound_message.classify отсутствует inbound_message_id")
         classify_inbound_message(db, inbound_message_id)
+        return
+    if topic == "chat.group.flush":
+        from app.services.grouping import flush_chat_group
+
+        chat_id = payload.get("chat_id")
+        if not chat_id:
+            raise ValueError("В payload chat.group.flush отсутствует chat_id")
+        flush_chat_group(db, chat_id)
+        return
+    if topic == "case.dispatch":
+        from app.services.dispatch import dispatch_case
+
+        case_id = payload.get("case_id")
+        if not case_id:
+            raise ValueError("В payload case.dispatch отсутствует case_id")
+        dispatch_case(
+            db,
+            case_id,
+            force_action=payload.get("force_action"),
+            assignee_override=payload.get("assignee_override"),
+            manual_review_id=payload.get("manual_review_id"),
+        )
+        return
+    if topic == "outbound.send":
+        from app.services.outbound import send_outbound_message
+
+        outbound_message_id = payload.get("outbound_message_id")
+        if not outbound_message_id:
+            raise ValueError("В payload outbound.send отсутствует outbound_message_id")
+        send_outbound_message(db, outbound_message_id)
         return
     raise ValueError(f"Неизвестный topic outbox: {topic}")
 
@@ -249,6 +283,135 @@ def _dead_side_effects(db: Session, outbox: OutboxMessage, error_text: str) -> N
             outbox=outbox,
             error_text=error_text,
         )
+        return
+
+    if outbox.topic == "case.dispatch":
+        case_uuid = _parse_uuid(payload.get("case_id"))
+        case = db.get(Case, case_uuid) if case_uuid is not None else None
+        if case is None:
+            return
+        case.status = CaseStatus.error_manual_review
+        _ensure_integration_manual_review(
+            db,
+            raw_event_id=None,
+            case_id=case.id,
+            outbox=outbox,
+            error_text=error_text,
+        )
+        record_audit(
+            db,
+            "manual_review_created",
+            entity_type="case",
+            entity_id=str(case.id),
+            details={
+                "reason": ManualReviewReason.integration_error.value,
+                "topic": outbox.topic,
+                "outbox_id": str(outbox.id),
+            },
+        )
+        return
+
+    if outbox.topic == "outbound.send":
+        outbound_uuid = _parse_uuid(payload.get("outbound_message_id"))
+        outbound = db.get(OutboundMessage, outbound_uuid) if outbound_uuid is not None else None
+        if outbound is None:
+            return
+        outbound.status = "failed"
+        outbound.error = error_text
+        record_audit(
+            db,
+            "outbound_failed",
+            entity_type="outbound_message",
+            entity_id=str(outbound.id),
+            details={
+                "case_id": str(outbound.case_id) if outbound.case_id else None,
+                "error": error_text,
+                "idempotency_key": outbound.idempotency_key,
+                "outbox_id": str(outbox.id),
+            },
+        )
+        if outbound.case_id is not None:
+            _ensure_integration_manual_review(
+                db,
+                raw_event_id=None,
+                case_id=outbound.case_id,
+                outbox=outbox,
+                error_text=error_text,
+            )
+        return
+
+    if outbox.topic == "chat.group.flush":
+        chat_uuid = _parse_uuid(payload.get("chat_id"))
+        chat = db.get(Chat, chat_uuid) if chat_uuid is not None else None
+        if chat is None:
+            return
+        messages = list(
+            db.scalars(
+                select(InboundMessage)
+                .where(
+                    InboundMessage.channel == chat.channel,
+                    InboundMessage.external_chat_id == chat.external_chat_id,
+                    InboundMessage.direction == MessageDirection.inbound,
+                    InboundMessage.message_type != "system",
+                    InboundMessage.processing_status == "pending",
+                    InboundMessage.case_id.is_(None),
+                )
+                .order_by(
+                    InboundMessage.sent_at.asc().nullslast(),
+                    InboundMessage.created_at.asc(),
+                    InboundMessage.id,
+                )
+                .limit(20)
+            ).all()
+        )
+        if not messages:
+            return
+        case: Case | None = None
+        first_message = messages[0]
+        if first_message.case_id is not None:
+            case = db.get(Case, first_message.case_id)
+        if case is None:
+            link = db.scalar(select(CaseMessage).where(CaseMessage.message_id == first_message.id))
+            if link is not None:
+                case = db.get(Case, link.case_id)
+        if case is None:
+            case = Case(
+                company_id=chat.company_id,
+                chat_id=chat.id,
+                status=CaseStatus.error_manual_review,
+                first_message_at=first_message.sent_at or now,
+                summary=_short_summary(first_message.text),
+            )
+            db.add(case)
+            db.flush()
+        for message in messages:
+            existing_link = db.scalar(
+                select(CaseMessage).where(CaseMessage.message_id == message.id)
+            )
+            if existing_link is None:
+                db.add(CaseMessage(case_id=case.id, message_id=message.id))
+            message.case_id = case.id
+            message.processing_status = "manual_review"
+        db.flush()
+        _ensure_integration_manual_review(
+            db,
+            raw_event_id=first_message.raw_event_id,
+            case_id=case.id,
+            outbox=outbox,
+            error_text=error_text,
+        )
+        record_audit(
+            db,
+            "manual_review_created",
+            entity_type="case",
+            entity_id=str(case.id),
+            details={
+                "reason": ManualReviewReason.integration_error.value,
+                "topic": outbox.topic,
+                "outbox_id": str(outbox.id),
+                "message_ids": [str(message.id) for message in messages],
+            },
+        )
 
 
 def process_outbox_item(db: Session, outbox_id: uuid.UUID | str) -> None:
@@ -290,8 +453,24 @@ def _handle_failure(db: Session, outbox_id: uuid.UUID, exc: Exception) -> None:
 
     error_text = _error_text(exc)
     now = _utcnow()
-    permanent = isinstance(exc, LLMPermanentError)
+    from app.services.outbound import OutboundTemplateError
+
+    permanent = isinstance(exc, (LLMPermanentError, BitrixPermanentError, WazzupPermanentError))
     attempts = outbox.attempts or 0
+    template_error = isinstance(exc, OutboundTemplateError)
+    if template_error:
+        record_audit(
+            db,
+            "outbound_template_missing",
+            entity_type="message_template",
+            entity_id=exc.code,
+            details={
+                "code": exc.code,
+                "topic": outbox.topic,
+                "outbox_id": str(outbox.id),
+                "error": error_text,
+            },
+        )
     if permanent or attempts >= outbox.max_attempts:
         outbox.status = OutboxStatus.dead
         outbox.last_error = error_text
@@ -321,6 +500,11 @@ def _handle_failure(db: Session, outbox_id: uuid.UUID, exc: Exception) -> None:
     outbox.status = OutboxStatus.pending
     outbox.last_error = error_text
     outbox.next_attempt_at = now + timedelta(seconds=delay_seconds)
+    if outbox.topic == "outbound.send":
+        outbound_uuid = _parse_uuid((outbox.payload or {}).get("outbound_message_id"))
+        outbound = db.get(OutboundMessage, outbound_uuid) if outbound_uuid is not None else None
+        if outbound is not None and outbound.status != "sent":
+            outbound.error = error_text
     record_audit(
         db,
         "outbox_retry_scheduled",

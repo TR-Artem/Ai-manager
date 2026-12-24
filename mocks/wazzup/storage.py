@@ -60,6 +60,7 @@ class WazzupStorage:
                         text TEXT NOT NULL,
                         message_type TEXT NOT NULL,
                         status TEXT NOT NULL,
+                        idempotency_key TEXT,
                         created_at TEXT NOT NULL
                     );
                     CREATE TABLE IF NOT EXISTS fault_state (
@@ -70,6 +71,15 @@ class WazzupStorage:
                     INSERT OR IGNORE INTO fault_state (id, fail_next_outbound, status_code)
                     VALUES (1, 0, 503);
                     """
+                )
+                columns = {
+                    row["name"] for row in conn.execute("PRAGMA table_info(messages)").fetchall()
+                }
+                if "idempotency_key" not in columns:
+                    conn.execute("ALTER TABLE messages ADD COLUMN idempotency_key TEXT")
+                conn.execute(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_messages_idempotency_key "
+                    "ON messages(idempotency_key) WHERE idempotency_key IS NOT NULL"
                 )
             self._initialized = True
 
@@ -178,6 +188,27 @@ class WazzupStorage:
             )
         return deliveries
 
+    @staticmethod
+    def _row_to_message(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "message_id": row["message_id"],
+            "channel": row["channel"],
+            "chat_id": row["chat_id"],
+            "text": row["text"],
+            "message_type": row["message_type"],
+            "status": row["status"],
+            "idempotency_key": row["idempotency_key"],
+            "created_at": row["created_at"],
+        }
+
+    def get_message_by_idempotency_key(self, idempotency_key: str) -> dict[str, Any] | None:
+        self._ensure_initialized()
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM messages WHERE idempotency_key = ?", (idempotency_key,)
+            ).fetchone()
+        return self._row_to_message(row) if row is not None else None
+
     def save_message(
         self,
         *,
@@ -186,19 +217,41 @@ class WazzupStorage:
         chat_id: str,
         text: str,
         message_type: str,
+        idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         self._ensure_initialized()
+        if idempotency_key:
+            existing = self.get_message_by_idempotency_key(idempotency_key)
+            if existing is not None:
+                return {**existing, "duplicate": True}
         created_at = utcnow_iso()
-        with self._connect() as conn:
-            conn.execute(
-                """
-                INSERT INTO messages (
-                    message_id, channel, chat_id, text, message_type, status, created_at
+        try:
+            with self._connect() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO messages (
+                        message_id, channel, chat_id, text, message_type, status,
+                        idempotency_key, created_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        message_id,
+                        channel,
+                        chat_id,
+                        text,
+                        message_type,
+                        "accepted",
+                        idempotency_key,
+                        created_at,
+                    ),
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                (message_id, channel, chat_id, text, message_type, "accepted", created_at),
-            )
+        except sqlite3.IntegrityError:
+            if idempotency_key:
+                existing = self.get_message_by_idempotency_key(idempotency_key)
+                if existing is not None:
+                    return {**existing, "duplicate": True}
+            raise
         return {
             "message_id": message_id,
             "channel": channel,
@@ -206,7 +259,9 @@ class WazzupStorage:
             "text": text,
             "message_type": message_type,
             "status": "accepted",
+            "idempotency_key": idempotency_key,
             "created_at": created_at,
+            "duplicate": False,
         }
 
     def list_messages(
@@ -226,7 +281,7 @@ class WazzupStorage:
         params.append(limit)
         with self._connect() as conn:
             rows = conn.execute(query, params).fetchall()
-        return [dict(row) for row in rows]
+        return [self._row_to_message(row) for row in rows]
 
     def set_faults(self, *, fail_next_outbound: int, status_code: int) -> dict[str, int]:
         self._ensure_initialized()

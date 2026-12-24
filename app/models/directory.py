@@ -63,6 +63,7 @@ class Category(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("departments.id", ondelete="RESTRICT"), nullable=False
     )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    automation_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     department: Mapped[Department] = relationship(back_populates="categories")

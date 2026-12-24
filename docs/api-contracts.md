@@ -119,12 +119,25 @@ curl -sS -X POST http://localhost:8000/api/v1/webhooks/wazzup \
 
 Топики и payload:
 
-| `topic` | `payload` | Обработчик |
-| --- | --- | --- |
-| `raw_event.process` | `{"raw_event_id": "<uuid>"}` | `app.services.ingestion.process_raw_event` |
-| `inbound_message.classify` | `{"inbound_message_id": "<uuid>"}` | `app.services.classifier.service.classify_inbound_message` |
+| `topic` | `payload` | Idempotency key | Обработчик |
+| --- | --- | --- | --- |
+| `raw_event.process` | `{"raw_event_id": "<uuid>"}` | `raw_event:<id>:process` | `app.services.ingestion.process_raw_event` |
+| `chat.group.flush` | `{"chat_id": "<uuid>", "company_id": "<uuid>", "group_started_at": "<iso>"}` | `chat:<chat_id>:group:<first_message_id>` | `app.services.grouping.flush_chat_group` |
+| `inbound_message.classify` | `{"inbound_message_id": "<uuid>"}` | `inbound_message:<id>:classify` | `app.services.classifier.service.classify_inbound_message` (совместимость/тесты) |
+| `case.dispatch` | `{"case_id": "<uuid>", "force_action": null\|"create_task"\|"append_to_case"\|"clarify_client"\|"no_action"\|"escalate_human", "manual_review_id": null\|"<uuid>", "assignee_override": null\|"<uuid>"}` | `case:<id>:dispatch`, `case:<id>:dispatch:mr:<mr_id>`, `case:<id>:dispatch:clarify:<msg_id>` | `app.services.dispatch.dispatch_case` |
+| `outbound.send` | `{"outbound_message_id": "<uuid>"}` | `outbound-send:<outbound_id>` | `app.services.outbound.send_outbound_message` |
+
+`chat.group.flush` создаётся/сдвигается при каждом входящем сообщении активного чата.
+Если в чате есть `awaiting_clarification`-кейс и сообщение похоже на короткий ответ
+(цитата на исходящее уточнение или ровно один awaiting-кейс + длина <= 200/цифры/«да»/
+«готово»/«отправьте»), flush ставится на `now`. Иначе `next_attempt_at` =
+`min(now + window, group_started_at + 2*window)`, где `window` берётся из
+`company.settings.grouping_window_seconds` → `system_settings.grouping_window_seconds`
+→ `GROUPING_WINDOW_SECONDS` (default 45; 0 — без задержки).
 
 Статусы `OutboxStatus`: `pending`, `processing`, `sent`, `failed`, `dead`.
+Статусы `inbound_messages.processing_status`: `pending`, `buffered`, `classified`,
+`manual_review`, `filtered` (индекс `(external_chat_id, processing_status)`).
 
 Механика (`app/services/outbox.py`):
 
@@ -133,20 +146,168 @@ curl -sS -X POST http://localhost:8000/api/v1/webhooks/wazzup \
   `next_attempt_at = now + OUTBOX_LEASE_SECONDS`.
 - Успех обработчика и `status=sent, processed_at=now` — в одной транзакции.
 - Ошибка: rollback бизнес-изменений; отдельной транзакцией:
-  - `LLMPermanentError` или `attempts >= max_attempts` → `dead`, `last_error`, аудит
-    `outbox_dead`; для `raw_event.process` — `raw_event.status=failed`,
-    `error_message`, один `manual_review_item(reason=integration_error)`; для
-    `inbound_message.classify` — `case(error_manual_review, first_message_at,
-    summary)`, связь `case_messages`/`inbound_message.case_id`, один
-    `manual_review_item(reason=integration_error, case_id, raw_event_id)`;
+  - `LLMPermanentError`, `BitrixPermanentError`, `WazzupPermanentError` или
+    `attempts >= max_attempts` → `dead`, `last_error`, аудит `outbox_dead`;
+    - `raw_event.process` — `raw_event.status=failed`, `error_message`, один
+      `manual_review_item(reason=integration_error, raw_event_id)`;
+    - `inbound_message.classify` — `case(error_manual_review)`, связи сообщений, один
+      `manual_review_item(integration_error)`;
+    - `case.dispatch` — `case.status=error_manual_review` и один
+      `manual_review_item(reason=integration_error, case_id)` (без дублей по case_id);
+    - `outbound.send` — `outbound_messages.status=failed`, `error`, аудит
+      `outbound_failed`, при наличии `case_id` — один `manual_review_item
+      (integration_error, case_id)`;
+    - `chat.group.flush` — pending-сообщения чата привязываются к одному
+      `case(error_manual_review)` (`case_messages`, `inbound_message.case_id`,
+      `processing_status=manual_review`) + `manual_review_item(integration_error)`;
+  - `OutboundTemplateError` (шаблон не найден/неактивен) дополнительно пишет аудит
+    `outbound_template_missing` при каждой неудачной попытке (retry → dead);
   - иначе → `pending`, `last_error`, `next_attempt_at = now +
     min(OUTBOX_BASE_BACKOFF_SECONDS * 2^(attempts-1), OUTBOX_MAX_BACKOFF_SECONDS)`,
-    аудит `outbox_retry_scheduled`.
+    аудит `outbox_retry_scheduled`; для `outbound.send` в `outbound_messages.error`
+    сохраняется текст ошибки.
 - `recover_stuck`: `processing` с истёкшим `next_attempt_at` → `pending` с
   `next_attempt_at=now`.
 - Celery beat: `dispatch-outbox` каждые 2 сек, `recover-stuck-outbox` каждые
   `OUTBOX_RECOVERY_INTERVAL_SECONDS`; задачи `app.worker.tasks.dispatch_outbox`,
   `app.worker.tasks.process_outbox_item`, `app.worker.tasks.recover_stuck_outbox`, `ping`.
+
+## Action engine (`case.dispatch`)
+
+`dispatch_case(db, case_id, force_action=None, assignee_override=None, manual_review_id=None)`
+идемпотентен:
+
+- `create_task`: детерминированная маршрутизация (`routing_rules` по приоритету
+  компания+категория+подкатегория → компания+категория → глобальное+подкатегория →
+  глобальное+категория); исключения `rule_not_found`/`no_available_assignee` →
+  `manual_review_items(no_assignee)`, `missing_sla`/`missing_priority` →
+  `manual_review_items(other)`. Поиск существующей задачи по `UF_AI_CASE_ID` до
+  создания (идемпотентность при ретраях), поля `TITLE`, `DESCRIPTION`,
+  `RESPONSIBLE_ID`, `CREATED_BY=BITRIX_SERVICE_USER_ID`, `DEADLINE`, `PRIORITY`,
+  `TAGS`, `UF_AI_*`, `UF_CRM_TASK=["CO:<bitrix_crm_company_id>"]` (если задан).
+  Успех: `case.status=transferred_to_crm`, `bitrix_task_id`, `transferred_at`,
+  `sla_due_at`, аудит `task_created`, outbound-подтверждение
+  (`confirmation_task_registered` / `confirmation_consultation_registered`,
+  `idempotency_key=outbound:<case_id>:confirmation`).
+- `clarify_client`: при пустом `missing_data` → `manual_review_items(other,
+  reason=missing_data_empty)`. Иначе шаблон `clarification_generic`,
+  `{{ missing_data }}` = подписи `amount→сумма`, `counterparty→контрагент`,
+  `basis→основание` (неизвестные коды как есть), `case.status=awaiting_clarification`,
+  outbound `outbound:<case_id>:clarification` (повторный dispatch того же
+  уточнения не создаёт дубль; ручное уточнение после предыдущего использует
+  `outbound:<case_id>:clarification:mr:<manual_review_id>`), аудит
+  `clarification_sent`.
+- `append_to_case`: требуется `related_case_id` существующего кейса той же компании
+  (`unclear_link`), у родителя должен быть `bitrix_task_id` (иначе `unclear_link`,
+  `reason=related_has_no_task`). Для `clarification`: `tasks.task.get`, маппинг
+  статуса Bitrix `2→новая, 3→в работе, 4→ожидает проверки, 5→выполнена,
+  6→отложена, иной→статус <code>`, шаблон `clarification_status_reply`
+  (`outbound:<case_id>:status_reply`), аудит `status_reply_sent`,
+  `closed/result_action=status_reported`. Для `addition`/`task`: комментарий к
+  задаче с маркером `[ai-case:<case_id>]`, проверка существующих комментариев
+  (`task.commentitem.getlist`), `closed/result_action=comment_added`, аудит
+  `case_comment_added`. Если родитель в `awaiting_clarification` — fallback-обновление
+  родителя (сообщения переносятся к нему, при пустом `missing_data` создаётся
+  `case.dispatch(force_action=create_task)`, иначе повторное уточнение).
+- `escalate_human`: `claim` (или явный `force_action=escalate_human`) →
+  `manual_review_items(claim_high_risk, assigned_to=руководитель отдела правила или
+  сотрудник role=manager, fallback bitrix_user_id=103)`; иначе `other` с
+  `reason=escalated_by_classifier`.
+- `no_action`: `case.status=closed`, `closed_at`, `result_action=no_action`, аудит
+  `case_closed_informational`.
+- При выключенной автоматизации (`system_settings.automation_enabled`,
+  `companies/chats/categories.automation_enabled`) и `force_action is None` —
+  `manual_review_items(other, reason=automation_disabled, scope=global|company|chat|category)`,
+  `case.status=error_manual_review`, без задач и сообщений клиенту.
+- Дубли manual review исключаются по `(case_id, reason)` / `(raw_event_id, reason)`.
+
+## Исходящие сообщения (`outbound_messages`)
+
+- Только шаблонные тексты из активных `message_templates` (свободный текст AI
+  клиенту не генерируется).
+- `get_or_create_outbound`: уникальный `idempotency_key`; при существующем ключе
+  возвращается существующая запись без изменения текста/статуса; при создании
+  `status=pending` + outbox `outbound.send` с ключом `outbound-send:<outbound_id>`.
+- `send_outbound_message`: `status=sent` → выход без HTTP-вызова; вызов
+  `POST {MOCK_WAZZUP_URL}/mock/wazzup/messages` с `idempotency_key`;
+  200/201 → `status=sent`, `external_message_id`, `sent_at`, аудит `outbound_sent`;
+  сеть/таймаут/429/5xx → `WazzupTransientError` (retry outbox); 4xx →
+  `WazzupPermanentError` (сразу dead).
+- Шаблоны: `clarification_generic`, `confirmation_task_registered`,
+  `confirmation_consultation_registered`, `clarification_status_reply`. Отсутствие
+  активного шаблона — `OutboundTemplateError` (retry → dead, аудит
+  `outbound_template_missing`).
+
+## Веб-интерфейс и авторизация
+
+Сессия — Starlette `SessionMiddleware` (cookie `ai_manager_session`, `httponly`,
+`SameSite=Lax`, `https_only=SESSION_COOKIE_SECURE`), секрет — `JWT_SECRET`.
+Пароли — PBKDF2-HMAC-SHA256 (260000 итераций, соль 16 байт), формат
+`pbkdf2_sha256$<iterations>$<salt_hex>$<hash_hex>`.
+
+### Публичные маршруты
+
+`/login` (GET/POST), `/health/*`, `/api/v1/webhooks/wazzup`, `/docs`,
+`/openapi.json`, `/static/*`. Остальные веб-маршруты требуют сессию; анонимный
+HTML-запрос получает `302 Location: /login`, недостаток роли — `403` (HTML
+`forbidden.html`).
+
+### Формы, CSRF и ошибки
+
+- Все POST-формы содержат скрытое поле `_csrf`; токен хранится в сессии
+  (`session["csrf_token"]`), несовпадение/отсутствие → `403`.
+- Ошибки валидации форм → `400` с той же страницей формы, списком ошибок и
+  сохранёнными введёнными значениями.
+- Успешные действия → `302` + flash-сообщение в сессии (показывается один раз).
+- Неавторизованные/ошибочные API-маршруты (`/api/v1/*`, health) возвращают JSON
+  конверт ошибки `{"error": {"code": "...", "message": "..."}}`.
+
+### Маршруты по ролям
+
+| Роль | Доступ |
+| --- | --- |
+| `admin` | всё (`/`, `/tracker/*`, `/cases`, `/admin/*`) |
+| `tracker` | `/`, `/tracker/*`, `/cases` |
+| `manager` | `/`, `/tracker/*`, `/cases` |
+
+| Маршрут | Метод | Назначение |
+| --- | --- | --- |
+| `/login` | GET/POST | форма входа / проверка `app_users` (active) |
+| `/logout` | GET/POST | очистка сессии (POST с CSRF) |
+| `/` | GET | дашборд: открытые manual review, кейсы/сообщения за сегодня, outbox, ошибки |
+| `/tracker/review` | GET | очередь manual review (`status=open/resolved/cancelled/all`, `company_id`, `reason`); сортировка: `claim_high_risk` первыми, затем по дате |
+| `/tracker/review/{id}` | GET | детальная страница + форма решения |
+| `/tracker/review/{id}/resolve` | POST | `decision=confirm/correct`, `message_class`, `category_id`, `subcategory_id`, `recommended_action` (`create_task`, `append_to_case`, `clarify_client`, `no_action`), опц. `primary_employee_id`, `comment`; повторно resolved-элемент не обрабатывается |
+| `/cases` | GET | таблица обращений (`status`, `company_id`) |
+| `/admin/companies`, `/admin/companies/new`, `/admin/companies/{id}/edit`, `/admin/companies/{id}`, `/admin/companies/{id}/delete` | GET/POST | CRUD компаний (`settings` JSON) |
+| `/admin/chats`, `/admin/departments`, `/admin/employees`, `/admin/categories`, `/admin/routing-rules`, `/admin/templates` + `new`/`{id}/edit`/`{id}`/`{id}/delete` | GET/POST | CRUD справочников и правил |
+| `/admin/categories/{id}/subcategories/new`, `/admin/categories/{id}/subcategories`, `/admin/subcategories/{id}/edit`, `/admin/subcategories/{id}`, `/admin/subcategories/{id}/delete` | GET/POST | подкатегории |
+| `/admin/settings` | GET/POST | `confidence_auto_threshold`, `confidence_manual_threshold` (0..1, auto >= manual), `default_automation_mode` (`test`/`manual`/`auto`), `grouping_window_seconds` (>=0), `automation_enabled`, `classifier_version` |
+| `/admin/users` + `new`/`{id}/edit`/`{id}` | GET/POST | пользователи: логин, роль (`admin`/`tracker`/`manager`), сотрудник, активность, смена пароля (хэши не выводятся) |
+
+Удаление записей: если на запись есть ссылки (чаты/правила/кейсы/сотрудники и т.п.),
+запись с флагом `is_active` деактивируется; отделы и подкатегории без `is_active`
+не удаляются при наличии ссылок. Для `routing_rules` валидируются положительный
+`sla_minutes`, допустимый `priority`, существование категории и принадлежность
+подкатегории категории, уникальность комбинации `(company_id, category_id,
+subcategory_id)`.
+
+### Решение трекера (`resolve`)
+
+- `confirm`: берутся текущие поля кейса (если кейс без классификации — например,
+  `invalid_ai_output` — обязательны поля формы); `correct`: поля формы обновляют
+  кейс, `required_data` пересчитывается из правила, `missing_data` фильтруется по
+  `required_data`.
+- `manual_review_item`: `status=resolved`, `resolved_by`, `resolved_at`,
+  `resolution={"decision", "changes", "comment", "primary_employee_override",
+  "final_action", "case_id"}`.
+- `case.status=classified`; создаётся `case.dispatch` с
+  `payload={"case_id", "force_action": <final_action>, "manual_review_id",
+  "assignee_override"}` и `idempotency_key=case:<case_id>:dispatch:mr:<mr_id>`;
+  аудит `manual_review_resolved`; редирект на `/tracker/review?resolved=1`.
+- `assignee_override` учитывается в `resolve_assignee`: если сотрудник активен,
+  доступен и имеет `bitrix_user_id`, назначается он; иначе обычный выбор
+  (основной → заместитель → резервный).
 
 ## Мок Wazzup (`http://localhost:8001`)
 
@@ -159,8 +320,8 @@ curl -sS -X POST http://localhost:8000/api/v1/webhooks/wazzup \
 | `POST /mock/wazzup/events/{event_id}/redeliver` | повторная доставка сохранённого события (404, если нет) |
 | `GET /mock/wazzup/events?channel=&chat_id=&limit=` | список событий с попытками доставки |
 | `GET /mock/wazzup/events/{event_id}` | событие + `deliveries` (404) |
-| `POST /mock/wazzup/messages` | исходящее сообщение (`503 injected_failure` при сбое) |
-| `GET /mock/wazzup/messages?channel=&chat_id=&limit=` | список исходящих |
+| `POST /mock/wazzup/messages` | исходящее сообщение (`503 injected_failure` при сбое); опциональный `idempotency_key` |
+| `GET /mock/wazzup/messages?channel=&chat_id=&limit=` | список исходящих (включает `idempotency_key`) |
 | `POST /mock/wazzup/faults` | `{"fail_next_outbound": N, "status_code": 503}`; `N=0` сбрасывает |
 | `GET /mock/wazzup/faults` | текущее состояние сбоев |
 | `POST /mock/wazzup/reset` | очистить события, доставки, сообщения, сбои |
@@ -194,9 +355,25 @@ curl -sS -X POST http://localhost:8000/api/v1/webhooks/wazzup \
 Redeliver отправляет те же байты и подпись, добавляет новую попытку и возвращает
 `200 {"event_id": "...", "delivery": {...}}`.
 
+### Идемпотентность исходящих сообщений
+
+`POST /mock/wazzup/messages` принимает `{"channel","chat_id","text","message_type",
+"idempotency_key"}`. Ключ `idempotency_key` сохраняется уникально (partial unique
+index в SQLite):
+
+- новый ключ → `201 {"message_id": "wz_...", "status": "accepted"}`;
+- повтор с тем же ключом → `200 {"message_id": <существующий>, "status": "duplicate"}`
+  без создания второго сообщения; повтор не расходует очередь `fail_next_outbound`;
+- без ключа поведение прежнее (каждый вызов создаёт новое сообщение).
+
 ### Примеры curl
 
 ```bash
+# Идемпотентное исходящее сообщение
+curl -sS -X POST http://localhost:8001/mock/wazzup/messages \
+  -H 'Content-Type: application/json' \
+  -d '{"channel":"telegram","chat_id":"tg-demo-001","text":"Ответ","idempotency_key":"outbound:1:confirmation"}'
+
 # Событие из известного чата
 curl -sS -X POST http://localhost:8001/mock/wazzup/events \
   -H 'Content-Type: application/json' \

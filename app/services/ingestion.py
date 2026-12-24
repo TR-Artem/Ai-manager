@@ -108,6 +108,7 @@ def process_raw_event(db: Session, raw_event_id: uuid.UUID | str) -> None:
         author_name=author.name if author else None,
         direction=event.direction,
         message_type=event.type,
+        processing_status="pending",
         text=event.text,
         quote=event.quote,
         attachments=event.attachments,
@@ -128,6 +129,7 @@ def process_raw_event(db: Session, raw_event_id: uuid.UUID | str) -> None:
         filter_reason = "unsupported_chat_type"
 
     if filter_reason is not None:
+        message.processing_status = "filtered"
         raw_event.status = EventStatus.processed
         raw_event.processed_at = now
         raw_event.error_message = None
@@ -163,6 +165,7 @@ def process_raw_event(db: Session, raw_event_id: uuid.UUID | str) -> None:
     }
 
     if chat is None:
+        message.processing_status = "manual_review"
         raw_event.status = EventStatus.manual_review
         raw_event.error_message = "chat_not_found"
         raw_event.processed_at = now
@@ -186,6 +189,7 @@ def process_raw_event(db: Session, raw_event_id: uuid.UUID | str) -> None:
 
     company = db.get(Company, chat.company_id)
     if not chat.is_active or company is None or not company.is_active:
+        message.processing_status = "manual_review"
         raw_event.status = EventStatus.manual_review
         raw_event.error_message = "company_inactive"
         raw_event.processed_at = now
@@ -210,17 +214,10 @@ def process_raw_event(db: Session, raw_event_id: uuid.UUID | str) -> None:
         )
         return
 
-    from app.services.outbox import enqueue_outbox
+    from app.services.grouping import schedule_chat_group_flush
 
-    enqueue_outbox(
-        db,
-        topic="inbound_message.classify",
-        aggregate_type="inbound_message",
-        aggregate_id=message.id,
-        idempotency_key=f"inbound_message:{message.id}:classify",
-        payload={"inbound_message_id": str(message.id)},
-        next_attempt_at=now,
-    )
+    message.processing_status = "pending"
+    flush_outbox = schedule_chat_group_flush(db, chat, company, message)
     raw_event.status = EventStatus.processed
     raw_event.processed_at = now
     raw_event.error_message = None
@@ -235,10 +232,13 @@ def process_raw_event(db: Session, raw_event_id: uuid.UUID | str) -> None:
             "company_id": str(company.id),
             "channel": channel.value,
             "external_chat_id": event.chat_id,
+            "group_flush_outbox_id": str(flush_outbox.id),
+            "next_attempt_at": flush_outbox.next_attempt_at.isoformat(),
         },
     )
     logger.info(
-        "raw_event %s: сообщение %s поставлено в очередь классификации",
+        "raw_event %s: сообщение %s добавлено в группу чата (flush outbox=%s)",
         raw_event.id,
         message.id,
+        flush_outbox.id,
     )

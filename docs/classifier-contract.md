@@ -1,8 +1,9 @@
 # Контракт классификатора (LLM)
 
-Классификатор «понимает» сообщение клиента и возвращает строгий JSON. Он не принимает
-решений о маршрутизации, не создаёт задачи в Битрикс24 и не отправляет исходящие
-сообщения — это задачи следующих этапов.
+Классификатор «понимает» сообщение (или пакет сообщений) клиента и возвращает строгий
+JSON. Он не принимает решений о маршрутизации, не вызывает Битрикс24 и не отправляет
+исходящие сообщения напрямую — он лишь создаёт кейс и (в режиме `auto`) outbox
+`case.dispatch`, который исполняет action engine.
 
 > Актуальная версия промпта: `classifier_v1` (`app/services/classifier/prompts.py`).
 
@@ -46,6 +47,45 @@
 | `reason` | string | да | непустое краткое обоснование для аудита |
 
 Лишние поля запрещены (`extra="forbid"`). Все 12 полей обязательны.
+
+## Пакетный контракт (`BundleClassificationResult`)
+
+Для пакета из N>1 сообщений одного чата LLM возвращает JSON-обёртку:
+
+```json
+{
+  "requests": [
+    {
+      "message_class": "task",
+      "company_id": "8f14e45f-ceea-467a-9f0b-6a1c8b2f9d10",
+      "category": "realizaciya",
+      "subcategory": "schet",
+      "summary": "Клиент просит выставить счёт",
+      "required_data": ["amount", "counterparty", "basis"],
+      "missing_data": ["amount"],
+      "urgency": "normal",
+      "confidence": 0.93,
+      "related_case_id": null,
+      "recommended_action": "clarify_client",
+      "reason": "Явная просьба выставить счёт",
+      "source_message_ids": ["msg_1", "msg_2"]
+    }
+  ]
+}
+```
+
+- `requests` — непустой список; лишние поля запрещены (`extra="forbid"`).
+- Каждый элемент — те же 12 полей + непустой уникальный список строк
+  `source_message_ids` (external `message_id` из `current_messages`).
+- Каждый `message_id` пакета входит **ровно в один** элемент; неизвестные,
+  пропущенные и дублирующиеся id — ошибка валидации/repair.
+- Один элемент = одно обращение (несколько сообщений одного запроса объединяются);
+  несколько элементов = независимые запросы (несколько обращений/задач).
+- Для одного сообщения `source_message_ids` не требуется: принимается как прежний
+  одиночный объект из 12 полей, так и обёртка `{"requests":[...]}` с одним
+  элементом и `source_message_ids=["<id>"]`.
+- JSON Schema: `bundle_classification_json_schema()`; `OpenAICompatibleLLM`
+  использует её и суффикс `BUNDLE_SYSTEM_PROMPT_SUFFIX`, когда `payload["bundle"]=true`.
 
 ### Enum-значения
 
@@ -98,11 +138,16 @@
      категории;
    - `related_case_id` (если не `null`) — существующий `cases` **той же** компании;
    - соответствие `message_class → recommended_action` (таблица ниже);
-   - обязательные данные: находится активное правило `routing_rules` компании и
-     категории: сначала точное совпадение `subcategory_id`, затем правило с
-     `subcategory_id IS NULL`. Если правило есть — `required_data` как множество должен
-     совпадать с `rule.required_data`. Если правила нет — `required_data` и
-     `missing_data` должны быть `[]` (AI не выдумывает данные).
+   - обязательные данные: находится активное правило `routing_rules` по приоритету
+     специфичности (компания+категория+подкатегория → компания+категория →
+     глобальное+категория+подкатегория → глобальное+категория). Если правило есть —
+     `required_data` как множество должен совпадать с `rule.required_data`. Если
+     правила нет — `required_data` и `missing_data` должны быть `[]` (AI не выдумывает
+     данные).
+4. Для пакета (`validate_bundle`) дополнительно проверяется покрытие
+   `source_message_ids`: все ожидаемые `message_id` покрыты ровно один раз; ошибки
+   элементов префиксуются `requests[i].`. При ошибке выполняется одна repair-попытка
+   с полным списком ошибок.
 
 ## Классы → действия
 
@@ -128,10 +173,19 @@
 
 - компанию (`id`, название, `slug`);
 - справочник активных категорий/подкатегорий (`code`, `name`) и допустимые
-  `required_data` из активных правил компании (или `[]`);
-- последние до 10 сообщений этого чата (направление, автор, текст, цитата);
+  `required_data` из активных правил (включая глобальные, или `[]`);
+- последние до 10 сообщений этого чата (направление, автор, текст, цитата), не
+  входящих в текущий пакет;
 - до 10 обращений компании (`id`, `summary`, `status`, `category`) для `related_case_id`;
-- текущее сообщение: автор, `timestamp`, текст, цитата, имена/типы вложений.
+- `awaiting_case` — если в этом чате есть кейс в `awaiting_clarification`:
+  `id`, `summary`, `category`, `subcategory`, `required_data`, `missing_data`,
+  `urgency`, `confidence`, `recommended_action`, исходные сообщения кейса (до 10);
+  при наличии цитаты на исходящее уточнение выбирается соответствующий кейс;
+- `current_message` (первое/единственное сообщение для обратной совместимости) и
+  `current_messages` — список сообщений пакета: `message_id`, автор, `timestamp`,
+  текст, цитата, имена/типы вложений; `bundle_size`;
+- `available_actions` (значения `RecommendedAction`), `available_statuses`
+  (значения `CaseStatus`), `message_classes`.
 
 ## Маскирование
 
@@ -160,11 +214,23 @@
 - `StubLLM` (`LLM_MODE=stub`, по умолчанию) — детерминированный, без сети, сценарии по
   ключевым словам: счёт/счет, УПД + «когда» (clarification), акт сверки, платёж/платеж,
   ЭДО/подписание документа, налог + вопрос (consultation), претензия/«почему не
-  выполнена» (claim), спасибо/получили (informational), «как в прошлый раз» (ambiguous,
-  ~0.45), дополнения/уточнения, выписка, акт, корректировочный документ, fallback —
-  `task`/`prochee` (~0.8). `company_id` берётся из контекста; `required_data` — из
-  правила (для `realizaciya/schet` — `amount`, `counterparty`, `basis`), остальные
-  категории — пустые списки; `missing_data` вычисляется по тексту.
+  выполнена» (claim, ~0.92), спасибо/получили (informational), «как в прошлый раз»
+  (ambiguous, ~0.45), дополнения/уточнения, выписка, акт, корректировочный документ,
+  fallback — `task`/`prochee` (~0.8). `company_id` берётся из контекста;
+  `required_data` — из правила (для `realizaciya/schet` — `amount`, `counterparty`,
+  `basis`), остальные категории — пустые списки; `missing_data` вычисляется по тексту.
+- **Пакет в StubLLM**: сообщения, похожие на продолжение предыдущего (начинаются с
+  «сумма», «на », «за », «по договору», «договор», «дополнительно», «уточняю»,
+  реквизиты/цифры), объединяются в предыдущий элемент; явные признаки нового запроса
+  («также», «и ещё», «отдельно», «второй вопрос», «нужен ещё») дают отдельный элемент;
+  для N>1 возвращается `{"requests": [...]}` с `source_message_ids`.
+- **Ответ на уточнение (`awaiting_case`)**: `related_case_id` = id ожидающего кейса,
+  `category/subcategory/required_data` из него, `missing_data` пересчитывается по
+  совокупному тексту (исходные сообщения кейса + новые сообщения + `recent_messages`),
+  `message_class=addition`, `confidence≈0.9`, `recommended_action=append_to_case`.
+  Претензия/жалоба в awaiting-кейсе обрабатывается как `claim` (новая эскалация).
+  Решение «missing_data пуст → создавать задачу» принимает сервис классификации, а не
+  LLM.
 - `get_classifier_llm(settings)` выбирает адаптер по `LLM_MODE`.
 
 При невалидном ответе (JSON/схема/бизнес-правила) выполняется **одна** repair-попытка:
@@ -199,13 +265,37 @@ LLM повторно вызывается с переданными ошибка
 
 | Режим | Поведение |
 | --- | --- |
-| `test` | `case.status = classified`, аудит `classification_shadow`, manual review по confidence не создаётся, внешних действий нет |
-| `manual` | `case.status = error_manual_review`, `manual_review_item(reason=other)` с `proposed_payload` (mode, message_class, category, subcategory, confidence, recommended_action, reason) |
-| `auto` | `confidence >= confidence_auto_threshold` → `classified`; иначе `error_manual_review` + `manual_review_item(reason=low_confidence)` с `confidence_band`: `medium` если `>= confidence_manual_threshold`, иначе `low` |
+| `test` | `case.status = classified`, аудит `classification_shadow`, manual review по confidence не создаётся, `case.dispatch` **не создаётся** (внешних действий нет) |
+| `manual` | `case.status = error_manual_review`, `manual_review_item(reason=other)` с `proposed_payload` (mode, message_class, category, subcategory, confidence, recommended_action, classifier_reason); при выключенной автоматизации — `reason=automation_disabled`, `scope` (`global`/`company`/`chat`/`category`) |
+| `auto` | автоматизация выключена → `error_manual_review` + `other` (`automation_disabled`, `scope`); иначе `confidence >= confidence_auto_threshold` → `classified` + outbox `case.dispatch` (`force_action=None`, `idempotency_key=case:<case_id>:dispatch`); иначе `error_manual_review` + `manual_review_item(reason=low_confidence)` с `confidence_band`: `medium` если `>= confidence_manual_threshold`, иначе `low` |
+
+В `auto` при высоком confidence в `case.dispatch` отправляются любые действия,
+включая `no_action` (action engine закроет информационный кейс аудитом
+`case_closed_informational`, без задачи и без сообщения) и `escalate_human`
+(например, `claim` уходит в `claim_high_risk` без задачи и без сообщения клиенту).
 
 Для manual-review-кейсов `raw_event.status = manual_review`; для `classified` остаётся
-`processed`. Создание задач в Битрикс24 и исходящие сообщения на этом этапе не
-выполняются.
+`processed`. `inbound_messages.processing_status`: `classified` для классифицированных
+сообщений и `manual_review` для попавших в ручную проверку.
+
+### Ответ на уточнение и невалидный пакет
+
+- Если элемент валидного пакета имеет `related_case_id`, указывающий на кейс этой
+  компании в `awaiting_clarification`, новый кейс не создаётся: сообщения
+  привязываются к родителю, обновляются его поля. При пустом `missing_data` создаётся
+  `case.dispatch(force_action=create_task, idempotency_key=case:<parent_id>:dispatch:clarify:<message_id>)`
+  и аудит `clarification_resolved`; иначе родитель остаётся
+  `awaiting_clarification`, отправляется повторное уточнение с ключом
+  `outbound:<parent_id>:clarification:<message_id>` и аудит
+  `clarification_still_missing`.
+- Если пакет невалиден после repair: один `case(error_manual_review, ai_output,
+  classifier_version, first_message_at)`, к нему привязываются **все** сообщения
+  пакета (`case_messages`, `inbound_message.case_id`, `processing_status=manual_review`),
+  `manual_review_item(reason=invalid_ai_output)` с ошибками и `raw_output`, аудит
+  `classification_invalid`.
+- Для пакета один LLM-вызов (и одна repair-попытка) пишет `ai_runs` с
+  `raw_event_id` первого сообщения; `case_id` заполняется первым созданным/обновлённым
+  кейсом.
 
 ## Тестовая выборка и оценка
 

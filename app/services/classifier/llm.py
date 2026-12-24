@@ -13,8 +13,15 @@ from typing import Any
 import httpx
 
 from app.core.config import Settings
-from app.schemas.classifier import classification_json_schema
-from app.services.classifier.prompts import SYSTEM_PROMPT, build_user_prompt
+from app.schemas.classifier import (
+    bundle_classification_json_schema,
+    classification_json_schema,
+)
+from app.services.classifier.prompts import (
+    BUNDLE_SYSTEM_PROMPT_SUFFIX,
+    SYSTEM_PROMPT,
+    build_user_prompt,
+)
 
 logger = logging.getLogger("app.classifier.llm")
 
@@ -72,8 +79,13 @@ class OpenAICompatibleLLM(ClassifierLLM):
         self._validate_config()
         context = payload.get("context") or {}
         validation_errors = payload.get("validation_errors") or payload.get("repair_errors")
+        bundle = bool(payload.get("bundle"))
         system_prompt = payload.get("system") or SYSTEM_PROMPT
-        user_prompt = build_user_prompt(context, validation_errors)
+        if bundle:
+            system_prompt = f"{system_prompt}{BUNDLE_SYSTEM_PROMPT_SUFFIX}"
+        user_prompt = build_user_prompt(context, validation_errors, bundle=bundle)
+        schema = bundle_classification_json_schema() if bundle else classification_json_schema()
+        schema_name = "bundle_classification_result" if bundle else "classification_result"
         request_body = {
             "model": self.model,
             "temperature": self.temperature,
@@ -85,9 +97,9 @@ class OpenAICompatibleLLM(ClassifierLLM):
             "response_format": {
                 "type": "json_schema",
                 "json_schema": {
-                    "name": "classification_result",
+                    "name": schema_name,
                     "strict": True,
-                    "schema": classification_json_schema(),
+                    "schema": schema,
                 },
             },
         }
@@ -175,6 +187,68 @@ def _field_present(field_name: str, text_low: str, raw_text: str) -> bool:
     return name in text_low
 
 
+def _is_claim_text(low: str) -> bool:
+    return any(
+        marker in low
+        for marker in ("претензи", "почему не выполн", "почему не сдела", "штраф", "жалоб")
+    )
+
+
+def _is_new_request_marker(low: str) -> bool:
+    return any(
+        marker in low
+        for marker in (
+            "также",
+            "и еще",
+            "отдельно",
+            "второй вопрос",
+            "нужен еще",
+            "нужно еще",
+            "еще один",
+        )
+    )
+
+
+def _is_continuation_text(low: str, raw_text: str) -> bool:
+    stripped = low.strip()
+    starts = (
+        "сумма",
+        "на ",
+        "за ",
+        "по договору",
+        "договор",
+        "дополнительно",
+        "уточняю",
+        "контрагент",
+        "основание",
+        "итого",
+        "№",
+        "счет ",
+        "счет,",
+        "счет ",
+        "счёт ",
+    )
+    if any(stripped.startswith(marker) for marker in starts):
+        return True
+    if re.fullmatch(r"[\d\s.,;:№\-()+]+", raw_text.strip()):
+        return True
+    if len(raw_text) <= 150 and re.search(r"\d", raw_text):
+        markers = (
+            "сумма",
+            "контрагент",
+            "договор",
+            "ооо",
+            "ип ",
+            "основание",
+            "№",
+            "руб",
+            "₽",
+        )
+        if any(marker in low for marker in markers):
+            return True
+    return False
+
+
 class StubLLM(ClassifierLLM):
     """Детерминированная заглушка LLM без сетевых вызовов."""
 
@@ -184,10 +258,150 @@ class StubLLM(ClassifierLLM):
     def classify(self, payload: dict[str, Any]) -> LLMResponse:
         context = payload.get("context") or {}
         current = context.get("current_message") or {}
-        raw_text = str(current.get("text") or "")
-        low = _normalize_text(raw_text)
+        messages = list(context.get("current_messages") or [current])
+        if not messages:
+            messages = [current]
         company_id = str((context.get("company") or {}).get("id") or "")
 
+        if len(messages) == 1:
+            result = self._classify_single(context, messages[0], company_id)
+            data: dict[str, Any] = result
+        else:
+            data = {"requests": self._classify_bundle(context, messages, company_id)}
+        text = json.dumps(data, ensure_ascii=False)
+        return LLMResponse(
+            text=text,
+            raw={"content": text, "provider": self.provider, "model": self.model},
+            input_tokens=max(1, len(json.dumps(context, ensure_ascii=False)) // 4),
+            output_tokens=max(1, len(text) // 4),
+            latency_ms=1,
+        )
+
+    def _classify_single(
+        self,
+        context: dict[str, Any],
+        message: dict[str, Any],
+        company_id: str,
+    ) -> dict[str, Any]:
+        raw_text = str(message.get("text") or "")
+        low = _normalize_text(raw_text)
+        awaiting = context.get("awaiting_case")
+        if awaiting and not _is_claim_text(low):
+            return self._classify_awaiting(context, awaiting, [message], company_id)
+        return self._classify_text(context, raw_text, company_id)
+
+    def _classify_bundle(
+        self,
+        context: dict[str, Any],
+        messages: list[dict[str, Any]],
+        company_id: str,
+    ) -> list[dict[str, Any]]:
+        awaiting = context.get("awaiting_case")
+        combined_all = " ".join(str(message.get("text") or "") for message in messages)
+        combined_all_low = _normalize_text(combined_all)
+        has_new_request = any(
+            _is_new_request_marker(_normalize_text(str(message.get("text") or "")))
+            for message in messages
+        )
+        if awaiting and not _is_claim_text(combined_all_low) and not has_new_request:
+            result = self._classify_awaiting(context, awaiting, messages, company_id)
+            result["source_message_ids"] = [
+                self._message_id(message, index) for index, message in enumerate(messages)
+            ]
+            return [result]
+
+        groups: list[list[dict[str, Any]]] = []
+        for message in messages:
+            raw_text = str(message.get("text") or "")
+            low = _normalize_text(raw_text).strip()
+            if not groups:
+                groups.append([message])
+                continue
+            if _is_new_request_marker(low):
+                groups.append([message])
+                continue
+            if _is_continuation_text(low, raw_text):
+                groups[-1].append(message)
+            else:
+                groups.append([message])
+
+        requests: list[dict[str, Any]] = []
+        for group in groups:
+            combined_text = " ".join(str(message.get("text") or "") for message in group)
+            result = self._classify_text(context, combined_text, company_id)
+            result["source_message_ids"] = [
+                self._message_id(message, index) for index, message in enumerate(group)
+            ]
+            requests.append(result)
+        return requests
+
+    @staticmethod
+    def _message_id(message: dict[str, Any], index: int) -> str:
+        value = message.get("message_id")
+        if value is None or not str(value).strip():
+            return f"msg_{index}"
+        return str(value)
+
+    def _classify_awaiting(
+        self,
+        context: dict[str, Any],
+        awaiting: dict[str, Any],
+        messages: list[dict[str, Any]],
+        company_id: str,
+    ) -> dict[str, Any]:
+        texts: list[str] = []
+        for source_message in awaiting.get("messages") or []:
+            if isinstance(source_message, dict) and source_message.get("text"):
+                texts.append(str(source_message["text"]))
+        for message in messages:
+            if message.get("text"):
+                texts.append(str(message["text"]))
+        for recent in context.get("recent_messages") or []:
+            if isinstance(recent, dict) and recent.get("text"):
+                texts.append(str(recent["text"]))
+        combined_text = " \n ".join(texts)
+        low = _normalize_text(combined_text)
+        required_data = list(awaiting.get("required_data") or [])
+        missing_data = [
+            item for item in required_data if not _field_present(item, low, combined_text)
+        ]
+        category_code = awaiting.get("category")
+        subcategory_code = awaiting.get("subcategory")
+        category, subcategory = _lookup_directory(
+            context, str(category_code or ""), str(subcategory_code or "")
+        )
+        if category is None or subcategory is None:
+            category_code, subcategory_code = _fallback_directory(context)
+            _, subcategory = _lookup_directory(context, category_code, subcategory_code)
+        if not required_data and subcategory:
+            required_data = list(subcategory.get("required_data") or [])
+            missing_data = [
+                item for item in required_data if not _field_present(item, low, combined_text)
+            ]
+        new_text = " ".join(str(message.get("text") or "") for message in messages).strip()
+        short_new = new_text[:80]
+        return {
+            "message_class": "addition",
+            "company_id": company_id,
+            "category": category_code,
+            "subcategory": subcategory_code,
+            "summary": awaiting.get("summary") or "Ответ клиента на уточнение",
+            "required_data": required_data,
+            "missing_data": missing_data,
+            "urgency": awaiting.get("urgency") or "normal",
+            "confidence": 0.9,
+            "related_case_id": awaiting.get("id"),
+            "recommended_action": "append_to_case",
+            "reason": f"Клиент ответил на уточнение: {short_new}",
+        }
+
+    def _classify_text(
+        self,
+        context: dict[str, Any],
+        raw_text: str,
+        company_id: str,
+    ) -> dict[str, Any]:
+        low = _normalize_text(raw_text)
         (
             message_class,
             category_code,
@@ -216,7 +430,7 @@ class StubLLM(ClassifierLLM):
             summary = summary or "Клиент просит выставить счёт"
             reason = reason or "Явная просьба выставить счёт"
 
-        result = {
+        return {
             "message_class": message_class,
             "company_id": company_id,
             "category": category_code,
@@ -230,14 +444,6 @@ class StubLLM(ClassifierLLM):
             "recommended_action": action,
             "reason": reason,
         }
-        text = json.dumps(result, ensure_ascii=False)
-        return LLMResponse(
-            text=text,
-            raw={"content": text, "provider": self.provider, "model": self.model},
-            input_tokens=max(1, len(json.dumps(context, ensure_ascii=False)) // 4),
-            output_tokens=max(1, len(text) // 4),
-            latency_ms=1,
-        )
 
     @staticmethod
     def _decide(low: str, raw_text: str) -> tuple[str, str, str, str, float, str, str, str]:
@@ -251,7 +457,7 @@ class StubLLM(ClassifierLLM):
                 "prochee",
                 "nestandartnye_obrashcheniya",
                 "escalate_human",
-                0.88,
+                0.92,
                 "Клиент предъявляет претензию",
                 "Претензия или высокий риск — требуется ручная эскалация",
                 "high",

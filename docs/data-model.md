@@ -7,13 +7,16 @@
 
 ### Справочники
 
-- **companies** — компании-клиенты (`slug` уникален, `settings` JSONB).
-- **chats** — чаты компании; уникальный `(channel, external_chat_id)`; индекс по `company_id`.
+- **companies** — компании-клиенты (`slug` уникален, `settings` JSONB,
+  `automation_enabled` bool default true).
+- **chats** — чаты компании; уникальный `(channel, external_chat_id)`; индекс по
+  `company_id`; `automation_enabled` bool default true.
 - **departments** — отделы (`name` уникален, `head_employee_id` — отложенный FK).
 - **employees** — сотрудники (`bitrix_user_id` уникален, `role`, `department_id`,
   `substitute_employee_id` self-FK, `timezone` по умолчанию `Europe/Moscow`).
 - **categories / subcategories** — категории и подкатегории обращений;
-  уникальный `(category_id, code)` у подкатегорий.
+  уникальный `(category_id, code)` у подкатегорий; у категории
+  `automation_enabled` bool default true.
 - **routing_rules** — правила маршрутизации: `(company?, category, subcategory?) →
   department → primary/backup employee`, `sla_minutes`, `priority`, `required_data`.
 
@@ -22,7 +25,9 @@
 - **raw_events** — входящие события; `idempotency_key` уникален; статус `EventStatus`;
   индексы по `status`, `channel`, `received_at`.
 - **inbound_messages** — нормализованные входящие сообщения; уникальный
-  `(channel, external_chat_id, external_message_id)`; индексы по `case_id`, `external_chat_id`.
+  `(channel, external_chat_id, external_message_id)`; индексы по `case_id`,
+  `external_chat_id`, `(external_chat_id, processing_status)`;
+  `processing_status` (`pending`, `buffered`, `classified`, `manual_review`, `filtered`).
 - **message_templates** — шаблоны исходящих сообщений (`code` уникален).
 - **outbound_messages** — исходящие сообщения (`idempotency_key` уникален).
 - **outbox_messages** — outbox для надёжной доставки внешних вызовов;
@@ -44,6 +49,9 @@
 ### Системное
 
 - **system_settings** — настройки `key → value` (JSONB).
+- **app_users** — пользователи веб-интерфейса: `username` (уникален),
+  `password_hash` (PBKDF2), `role` (`admin`|`tracker`|`manager`), `employee_id`
+  (nullable FK → employees, SET NULL), `is_active`.
 - **audit_log** — журнал аудита (`actor_type`, `action`, `entity`, `details`, `ip_address`).
 
 ## ER-диаграмма
@@ -75,6 +83,7 @@ erDiagram
     cases ||--o{ manual_review_items : "review"
     raw_events ||--o{ manual_review_items : "review"
     employees ||--o{ manual_review_items : "assigned/resolved"
+    employees ||--o{ app_users : "linked"
     cases ||--o{ outbound_messages : "sends"
 ```
 

@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     MOCK_BITRIX24_URL: str = "http://mock-bitrix24:8002"
     API_WEBHOOK_URL: str = "http://api:8000/api/v1/webhooks/wazzup"
     BITRIX_WEBHOOK_TOKEN: str = "dev-bitrix-token"
+    BITRIX_SERVICE_USER_ID: int = 900
+    BITRIX_TIMEOUT_SECONDS: int = 10
+    WAZZUP_TIMEOUT_SECONDS: int = 10
     MOCK_WAZZUP_DB: str = "/data/wazzup.sqlite3"
     MOCK_BITRIX24_DB: str = "/data/bitrix24.sqlite3"
     WEBHOOK_TIMEOUT_SECONDS: int = 10
@@ -64,8 +67,15 @@ class Settings(BaseSettings):
     CONFIDENCE_MANUAL_THRESHOLD: float = 0.70
     GROUPING_WINDOW_SECONDS: int = 45
 
-    # Стартовая инициализация
+    # Веб-сессия (dev-значения; для prod задавать через окружение)
+    SESSION_COOKIE_NAME: str = "ai_manager_session"
+    SESSION_COOKIE_SECURE: bool = False
+
+    # Стартовая инициализация (пароли — учебные dev-значения)
     SEED_ON_START: bool = True
+    SEED_ADMIN_PASSWORD: str = "admin"
+    SEED_TRACKER_PASSWORD: str = "tracker"
+    SEED_MANAGER_PASSWORD: str = "manager"
 
     # Логирование
     LOG_LEVEL: str = "INFO"

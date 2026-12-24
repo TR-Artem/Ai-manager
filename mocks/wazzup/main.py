@@ -69,12 +69,20 @@ class MockMessageInput(BaseModel):
     chat_id: str
     text: str
     message_type: str = "text"
+    idempotency_key: str | None = None
 
     @field_validator("chat_id", "text")
     @classmethod
     def _non_empty(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("Поле не должно быть пустым")
+        return value
+
+    @field_validator("idempotency_key")
+    @classmethod
+    def _non_empty_key(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("idempotency_key не должен быть пустым")
         return value
 
 
@@ -213,6 +221,13 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     @app.post("/mock/wazzup/messages", status_code=201)
     def create_message(payload: MockMessageInput) -> JSONResponse:
+        if payload.idempotency_key:
+            existing = storage.get_message_by_idempotency_key(payload.idempotency_key)
+            if existing is not None:
+                return JSONResponse(
+                    status_code=200,
+                    content={"message_id": existing["message_id"], "status": "duplicate"},
+                )
         fault_status = storage.consume_fault()
         if fault_status is not None:
             return JSONResponse(
@@ -225,16 +240,22 @@ def create_app(db_path: str | None = None) -> FastAPI:
                 },
             )
         message_id = f"wz_{uuid.uuid4().hex}"
-        storage.save_message(
+        saved = storage.save_message(
             message_id=message_id,
             channel=payload.channel,
             chat_id=payload.chat_id,
             text=payload.text,
             message_type=payload.message_type,
+            idempotency_key=payload.idempotency_key,
         )
+        if saved.get("duplicate"):
+            return JSONResponse(
+                status_code=200,
+                content={"message_id": saved["message_id"], "status": "duplicate"},
+            )
         return JSONResponse(
             status_code=201,
-            content={"message_id": message_id, "status": "accepted"},
+            content={"message_id": saved["message_id"], "status": "accepted"},
         )
 
     @app.get("/mock/wazzup/messages")

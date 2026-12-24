@@ -1,26 +1,15 @@
-"""Роутер веб-интерфейса (дашборд)."""
+"""Корневой веб-роутер: авторизация, трекер, админка."""
 
 from __future__ import annotations
 
-from pathlib import Path
+from fastapi import APIRouter
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
-from fastapi.templating import Jinja2Templates
-
-from app.core.config import settings
-
-BASE_DIR = Path(__file__).resolve().parent.parent
-
-templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+from app.web.admin import admin_router
+from app.web.auth import auth_router
+from app.web.tracker import tracker_router
 
 web_router = APIRouter(include_in_schema=False)
 
-
-@web_router.get("/", response_class=HTMLResponse)
-def dashboard(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse(
-        request,
-        "dashboard.html",
-        {"settings": settings},
-    )
+web_router.include_router(auth_router)
+web_router.include_router(tracker_router)
+web_router.include_router(admin_router)

@@ -13,8 +13,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.security import hash_password
 from app.db.session import SessionLocal
 from app.models import (
+    AppUser,
     Category,
     Chat,
     Company,
@@ -188,6 +190,18 @@ TEMPLATES = [
         "Подтверждение регистрации консультации",
         "Здравствуйте! Ваше обращение принято и передано профильному специалисту.",
     ),
+    (
+        "clarification_status_reply",
+        "Ответ о статусе обращения",
+        "Здравствуйте! Статус обращения: {{ status_label }}.",
+    ),
+]
+
+# (username, role, bitrix_user_id, env-password-attr)
+SEED_USERS = [
+    ("admin", "admin", 900, "SEED_ADMIN_PASSWORD"),
+    ("tracker", "tracker", 901, "SEED_TRACKER_PASSWORD"),
+    ("manager", "manager", 103, "SEED_MANAGER_PASSWORD"),
 ]
 
 SETTINGS = [
@@ -265,12 +279,21 @@ def _seed_categories(db: Session) -> None:
 def _seed_company_and_chats(db: Session) -> None:
     company = db.scalar(select(Company).where(Company.slug == DEMO_COMPANY_SLUG))
     if company is None:
-        company = Company(name=DEMO_COMPANY_NAME, slug=DEMO_COMPANY_SLUG, is_active=True)
+        company = Company(
+            name=DEMO_COMPANY_NAME,
+            slug=DEMO_COMPANY_SLUG,
+            is_active=True,
+            settings={},
+        )
         db.add(company)
         db.flush()
     else:
         company.name = DEMO_COMPANY_NAME
         company.is_active = True
+    company_settings = dict(company.settings or {})
+    if not company_settings.get("bitrix_crm_company_id"):
+        company_settings["bitrix_crm_company_id"] = "1"
+    company.settings = company_settings
 
     for channel, external_chat_id in DEMO_CHATS:
         chat = db.scalar(
@@ -342,6 +365,28 @@ def _seed_templates(db: Session) -> None:
             tpl.is_active = True
 
 
+def _seed_app_users(db: Session) -> None:
+    for username, role, bitrix_user_id, password_attr in SEED_USERS:
+        user = db.scalar(select(AppUser).where(AppUser.username == username))
+        employee = db.scalar(select(Employee).where(Employee.bitrix_user_id == bitrix_user_id))
+        password = getattr(settings, password_attr)
+        if user is None:
+            db.add(
+                AppUser(
+                    username=username,
+                    password_hash=hash_password(password),
+                    role=role,
+                    employee_id=employee.id if employee else None,
+                    is_active=True,
+                )
+            )
+        else:
+            # Пароль существующего пользователя не сбрасываем.
+            user.role = role
+            user.employee_id = employee.id if employee else user.employee_id
+            user.is_active = True
+
+
 def _seed_settings(db: Session) -> None:
     for key, value, description in SETTINGS:
         item = db.get(SystemSetting, key)
@@ -365,6 +410,8 @@ def seed(db: Session) -> None:
     _seed_routing_rule(db)
     _seed_templates(db)
     _seed_settings(db)
+    db.flush()
+    _seed_app_users(db)
     db.commit()
 
 

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block title %}Обращения · AI-диспетчер{% endblock %}
+
+{% block content %}
+<header class="mb-6">
+    <h1 class="text-3xl font-bold">Обращения</h1>
+    <p class="text-slate-500 mt-1">Последние 200 обращений (кейсов)</p>
+</header>
+
+<form method="get" action="/cases" class="mb-6 flex flex-wrap gap-3 items-end bg-white border border-slate-200 rounded-xl p-4">
+    <div>
+        <label class="block text-xs text-slate-500 mb-1" for="status">Статус</label>
+        <select id="status" name="status" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            <option value="">Все</option>
+            {% for value in statuses %}
+            <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div>
+        <label class="block text-xs text-slate-500 mb-1" for="company_id">Компания</label>
+        <select id="company_id" name="company_id" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            <option value="">Все</option>
+            {% for company in companies %}
+            <option value="{{ company.id }}" {% if filters.company_id == company.id|string %}selected{% endif %}>{{ company.name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <button type="submit" class="rounded-lg bg-slate-900 text-white px-4 py-2 text-sm hover:bg-slate-800">Фильтр</button>
+</form>
+
+<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+    <table class="w-full text-sm">
+        <thead class="bg-slate-50 text-left text-slate-500">
+            <tr>
+                <th class="px-3 py-2">Компания</th>
+                <th class="px-3 py-2">Дата</th>
+                <th class="px-3 py-2">Класс</th>
+                <th class="px-3 py-2">Категория</th>
+                <th class="px-3 py-2">Confidence</th>
+                <th class="px-3 py-2">Статус</th>
+                <th class="px-3 py-2">Bitrix task</th>
+                <th class="px-3 py-2">Summary</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr class="border-t align-top">
+                <td class="px-3 py-2">{{ row.company_name }}</td>
+                <td class="px-3 py-2 whitespace-nowrap">{{ row.case.created_at }}</td>
+                <td class="px-3 py-2">{{ row.message_class }}</td>
+                <td class="px-3 py-2">{{ row.category_name }}</td>
+                <td class="px-3 py-2">
+                    {% if row.case.confidence is not none %}{{ '%.2f'|format(row.case.confidence) }}{% else %}—{% endif %}
+                </td>
+                <td class="px-3 py-2 whitespace-nowrap">{{ row.status }}</td>
+                <td class="px-3 py-2">{{ row.case.bitrix_task_id or '—' }}</td>
+                <td class="px-3 py-2 max-w-md break-words">{{ row.case.summary or '—' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" class="px-3 py-6 text-center text-slate-500">Обращений нет.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

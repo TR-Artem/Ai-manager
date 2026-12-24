@@ -125,6 +125,9 @@ def _create_inbound_message(
         payload=payload,
         status=EventStatus.received,
     )
+    company = db.scalar(select(Company).where(Company.slug == "romashka"))
+    assert company is not None
+    company.settings = {**(company.settings or {}), "grouping_window_seconds": 0}
     db.add(raw_event)
     db.commit()
     process_raw_event(db, raw_event.id)
@@ -133,10 +136,12 @@ def _create_inbound_message(
         select(InboundMessage).where(InboundMessage.external_message_id == message_id)
     )
     assert message is not None
+    chat = db.scalar(select(Chat).where(Chat.channel == channel, Chat.external_chat_id == chat_id))
+    assert chat is not None
     outbox = db.scalar(
         select(OutboxMessage).where(
-            OutboxMessage.topic == "inbound_message.classify",
-            OutboxMessage.aggregate_id == message.id,
+            OutboxMessage.topic == "chat.group.flush",
+            OutboxMessage.aggregate_id == chat.id,
         )
     )
     assert outbox is not None
@@ -504,3 +509,81 @@ def test_permanent_llm_error_goes_dead_immediately(seeded_db: Session, monkeypat
     assert review.reason == ManualReviewReason.integration_error
     assert review.case_id == case.id
     assert review.raw_event_id == raw_event.id
+
+
+def test_auto_mode_high_confidence_creates_dispatch_outbox(seeded_db: Session) -> None:
+    _set_mode(seeded_db, "auto")
+    _raw_event, message, outbox = _create_inbound_message(
+        seeded_db,
+        "Здравствуйте, выставите счёт на оплату, сумма 1000, контрагент ООО Ромашка, договор 1",
+    )
+    _run_classification(seeded_db, outbox.id)
+
+    case = seeded_db.scalar(select(Case))
+    assert case is not None
+    assert case.status == CaseStatus.classified
+    assert case.missing_data == []
+    assert case.recommended_action == RecommendedAction.create_task
+    seeded_db.refresh(message)
+    assert message.processing_status == "classified"
+    dispatch_outbox = seeded_db.scalar(
+        select(OutboxMessage).where(OutboxMessage.topic == "case.dispatch")
+    )
+    assert dispatch_outbox is not None
+    assert dispatch_outbox.status == OutboxStatus.pending
+    assert dispatch_outbox.idempotency_key == f"case:{case.id}:dispatch"
+    assert dispatch_outbox.payload == {
+        "case_id": str(case.id),
+        "force_action": None,
+        "manual_review_id": None,
+    }
+    seeded_db.refresh(outbox)
+    assert outbox.status == OutboxStatus.sent
+
+
+def test_auto_mode_claim_dispatches_escalate_human(seeded_db: Session) -> None:
+    _set_mode(seeded_db, "auto")
+    _raw_event, _message, outbox = _create_inbound_message(
+        seeded_db, "Почему не выполнена задача? Это уже претензия"
+    )
+    _run_classification(seeded_db, outbox.id)
+
+    case = seeded_db.scalar(select(Case))
+    assert case is not None
+    assert case.status == CaseStatus.classified
+    assert case.message_class == MessageClass.claim
+    assert case.recommended_action == RecommendedAction.escalate_human
+    assert case.confidence is not None and case.confidence >= 0.90
+    dispatch_outbox = seeded_db.scalar(
+        select(OutboxMessage).where(OutboxMessage.topic == "case.dispatch")
+    )
+    assert dispatch_outbox is not None
+    assert dispatch_outbox.payload["force_action"] is None
+
+
+def test_auto_mode_automation_disabled_creates_manual_review(seeded_db: Session) -> None:
+    _set_mode(seeded_db, "auto")
+    company = seeded_db.scalar(select(Company).where(Company.slug == "romashka"))
+    assert company is not None
+    company.automation_enabled = False
+    seeded_db.commit()
+    _raw_event, message, outbox = _create_inbound_message(
+        seeded_db,
+        "Здравствуйте, выставите счёт на оплату, сумма 1000, контрагент ООО Ромашка, договор 1",
+    )
+    _run_classification(seeded_db, outbox.id)
+
+    case = seeded_db.scalar(select(Case))
+    assert case is not None
+    assert case.status == CaseStatus.error_manual_review
+    review = seeded_db.scalar(select(ManualReviewItem))
+    assert review is not None
+    assert review.reason == ManualReviewReason.other
+    assert review.proposed_payload["reason"] == "automation_disabled"
+    assert review.proposed_payload["scope"] == "company"
+    seeded_db.refresh(message)
+    assert message.processing_status == "manual_review"
+    assert (
+        seeded_db.scalar(select(OutboxMessage).where(OutboxMessage.topic == "case.dispatch"))
+        is None
+    )

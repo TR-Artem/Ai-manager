@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 
 import pytest
@@ -54,6 +55,42 @@ def seeded_db(db_session: Session) -> Session:
 def client():
     with TestClient(app) as test_client:
         yield test_client
+
+
+_CSRF_RE = re.compile(r'name="_csrf"\s+value="([^"]+)"')
+
+
+def extract_csrf(html: str) -> str | None:
+    match = _CSRF_RE.search(html)
+    return match.group(1) if match else None
+
+
+@pytest.fixture()
+def get_csrf(api_client: TestClient):
+    def _get(path: str = "/login") -> tuple[str, object]:
+        response = api_client.get(path)
+        token = extract_csrf(response.text)
+        assert token, response.text[:1000]
+        return token, response
+
+    return _get
+
+
+@pytest.fixture()
+def login(api_client: TestClient, get_csrf):
+    """Залогинить пользователя через форму и вернуть CSRF-токен сессии."""
+
+    def _login(username: str = "admin", password: str = "admin") -> str:
+        token, _ = get_csrf("/login")
+        response = api_client.post(
+            "/login",
+            data={"username": username, "password": password, "_csrf": token},
+            follow_redirects=False,
+        )
+        assert response.status_code in (302, 303), response.text[:1000]
+        return token
+
+    return _login
 
 
 class _DummyDispatch:

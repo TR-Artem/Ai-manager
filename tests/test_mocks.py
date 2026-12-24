@@ -216,6 +216,50 @@ def test_wazzup_outbound_messages_and_fault_injection(wazzup_app) -> None:
     }
 
 
+def test_wazzup_outbound_idempotency_key_deduplicates(wazzup_app) -> None:
+    client = TestClient(wazzup_app)
+    payload = {
+        "channel": "telegram",
+        "chat_id": "tg-1",
+        "text": "Подтверждение",
+        "message_type": "text",
+        "idempotency_key": "outbound:case-1:confirmation",
+    }
+    first = client.post("/mock/wazzup/messages", json=payload)
+    assert first.status_code == 201
+    first_body = first.json()
+    assert first_body["status"] == "accepted"
+    assert first_body["message_id"].startswith("wz_")
+
+    second = client.post("/mock/wazzup/messages", json=payload)
+    assert second.status_code == 200
+    assert second.json() == {"message_id": first_body["message_id"], "status": "duplicate"}
+
+    listed = client.get("/mock/wazzup/messages", params={"chat_id": "tg-1"}).json()["messages"]
+    assert len(listed) == 1
+    assert listed[0]["idempotency_key"] == "outbound:case-1:confirmation"
+
+    # Повтор с тем же ключом не расходует инъекцию сбоя.
+    client.post("/mock/wazzup/faults", json={"fail_next_outbound": 1, "status_code": 503})
+    repeat = client.post("/mock/wazzup/messages", json=payload)
+    assert repeat.status_code == 200
+    assert repeat.json()["status"] == "duplicate"
+    assert client.get("/mock/wazzup/faults").json()["fail_next_outbound"] == 1
+
+    other = client.post(
+        "/mock/wazzup/messages",
+        json={**payload, "chat_id": "tg-2", "idempotency_key": "another-key"},
+    )
+    assert other.status_code == 503
+    client.post("/mock/wazzup/faults", json={"fail_next_outbound": 0, "status_code": 503})
+    created = client.post(
+        "/mock/wazzup/messages",
+        json={**payload, "idempotency_key": "key-2"},
+    )
+    assert created.status_code == 201
+    assert created.json()["message_id"] != first_body["message_id"]
+
+
 def test_wazzup_reset_clears_state(wazzup_app, monkeypatch) -> None:
     monkeypatch.setattr(
         wazzup_main.httpx,

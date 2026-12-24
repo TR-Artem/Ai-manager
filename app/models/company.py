@@ -18,6 +18,7 @@ class Company(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     slug: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    automation_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     settings: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
 
     chats: Mapped[list[Chat]] = relationship(back_populates="company")
@@ -36,5 +37,6 @@ class Chat(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     external_chat_id: Mapped[str] = mapped_column(String(255), nullable=False)
     title: Mapped[str | None] = mapped_column(String(500), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    automation_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     company: Mapped[Company] = relationship(back_populates="chats")

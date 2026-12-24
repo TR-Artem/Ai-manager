@@ -42,14 +42,36 @@ SYSTEM_PROMPT = """Ты — AI-диспетчер клиентских обра�
 """
 
 
-def build_user_prompt(context: dict[str, Any], validation_errors: list[str] | None = None) -> str:
+BUNDLE_SYSTEM_PROMPT_SUFFIX = """
+
+Пакетный режим BUNDLE:
+- В context.current_messages передано несколько сообщений одного чата за короткое окно.
+- Верни СТРОГО объект {"requests": [...]} по схеме bundle_classification_result.
+- Каждый элемент requests — обычный объект из 12 полей классификации плюс
+  source_message_ids: непустой список message_id из current_messages, к которым относится элемент.
+- Каждый message_id из current_messages должен входить РОВНО в один элемент requests
+  (неизвестные, пропущенные и дублирующиеся id запрещены).
+- Один элемент = одно обращение (несколько сообщений одного запроса объединяй);
+  несколько элементов = независимые запросы (несколько обращений/задач).
+- Если в context есть awaiting_case и сообщения являются ответом на уточнение,
+  укажи related_case_id = id awaiting_case.
+"""
+
+
+def build_user_prompt(
+    context: dict[str, Any],
+    validation_errors: list[str] | None = None,
+    *,
+    bundle: bool = False,
+) -> str:
     """Собрать пользовательское сообщение с маскированным контекстом."""
     context_json = json.dumps(context, ensure_ascii=False, indent=2)
+    schema_name = "bundle_classification_result" if bundle else "classification_result"
     parts = [
         "Контекст обращения (JSON):",
         context_json,
         "",
-        "Верни только JSON-объект classification_result по схеме.",
+        f"Верни только JSON-объект {schema_name} по схеме.",
     ]
     if validation_errors:
         errors_text = "\n".join(f"- {error}" for error in validation_errors)

@@ -114,11 +114,13 @@ def test_successful_processing_marks_sent_atomically(seeded_db: Session) -> None
     messages = seeded_db.scalars(select(InboundMessage)).all()
     assert len(messages) == 1
     assert messages[0].external_message_id == "msg-ok"
-    classify_outbox = seeded_db.scalar(
-        select(OutboxMessage).where(OutboxMessage.topic == "inbound_message.classify")
+    assert messages[0].processing_status == "pending"
+    flush_outbox = seeded_db.scalar(
+        select(OutboxMessage).where(OutboxMessage.topic == "chat.group.flush")
     )
-    assert classify_outbox is not None
-    assert classify_outbox.status == OutboxStatus.pending
+    assert flush_outbox is not None
+    assert flush_outbox.status == OutboxStatus.pending
+    assert flush_outbox.payload["chat_id"]
 
 
 def test_error_schedules_retry_with_exponential_backoff(db_session: Session) -> None:

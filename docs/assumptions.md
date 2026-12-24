@@ -83,6 +83,116 @@
     существования метода, поэтому неизвестный метод не расходует `fail_next`; у мока
     Wazzup счётчик `fail_next_outbound` расходуется только на `POST /mock/wazzup/messages`.
 
+## Решения этапа 3
+
+1. **SLA считается в wall-clock.** `sla_due_at = now + timedelta(minutes=sla_minutes)`
+   в UTC без учёта рабочих часов, выходных и отпусков; рабочие часы/календарь — этап 4.
+   Значения SLA и приоритета берутся только из `routing_rules`; при `NULL` — ручная
+   проверка (`missing_sla` / `missing_priority`), выдуманные значения не подставляются.
+2. **Urgent bypass группировки.** Немедленная обработка (`next_attempt_at=now`)
+   происходит при: окне группировки `0`; ответе на уточнение (цитата на исходящее
+   уточнение по `outbound_messages.external_message_id`, либо ровно один
+   `awaiting_clarification`-кейс в чате и короткий ответ: длина <= 200 символов или
+   наличие цифр/«сумма»/«да»/«готово»/«отправьте»). Обычное окно ограничено max-wait:
+   `next_attempt_at = min(now + window, group_started_at + 2*window)`.
+3. **Флаги автоматизации.** Проверяются `system_settings.automation_enabled`
+   (bool/строка, default true), `companies.automation_enabled`,
+   `chats.automation_enabled`, `categories.automation_enabled`. При выключении на любом
+   уровне классификация логируется, но кейс уходит в `error_manual_review` +
+   `manual_review_items(other, reason=automation_disabled, scope=...)` без dispatch.
+   В режиме `test` внешних действий нет в любом случае. Ручное подтверждение
+   (`force_action`) в action engine выполняется независимо от флагов. Отдельного
+   kill switch сверх этих флагов нет.
+4. **Dev-учётные записи.** Seed создаёт `admin/SEED_ADMIN_PASSWORD` (admin, bitrix
+   900), `tracker/SEED_TRACKER_PASSWORD` (tracker, 901),
+   `manager/SEED_MANAGER_PASSWORD` (manager, 103); значения по умолчанию
+   `admin/tracker/manager` — **учебные**, не для продакшена. Пароли хранятся как
+   PBKDF2-HMAC-SHA256 (260000 итераций, соль 16 байт), формат
+   `pbkdf2_sha256$<iterations>$<salt_hex>$<hash_hex>`; повторный seed не сбрасывает
+   существующий пароль. Cookie сессии `ai_manager_session`: `httponly`, `samesite=lax`,
+   `https_only=false` в dev (для prod — `SESSION_COOKIE_SECURE=true` и реальный
+   `JWT_SECRET`).
+5. **Режим `manual`.** Любая валидная классификация в `manual` уходит в
+   `error_manual_review` + `manual_review_items(other)` (если автоматизация выключена —
+   `automation_disabled`). В `test` — `classified` + `classification_shadow` без
+   dispatch. В `auto` — при `confidence >= auto_threshold` создаётся outbox
+   `case.dispatch`; иначе `low_confidence` с полосой `medium`/`low`.
+6. **`no_action` в auto.** Информационные обращения с `recommended_action=no_action`
+   тоже проходят через `case.dispatch` (а не закрываются прямо в классификаторе):
+   action engine ставит `closed`, `result_action=no_action`, аудит
+   `case_closed_informational`; задача не создаётся, клиенту ничего не отправляется.
+7. **Маппинг статусов Битрикс24.** Для ответа на вопрос о статусе (`clarification` +
+   `append_to_case`): `2→"новая"`, `3→"в работе"`, `4→"ожидает проверки"`,
+   `5→"выполнена"`, `6→"отложена"`, иной код → `"статус <code>"`. Никаких сроков и
+   обещаний в ответе нет. Используется только подтверждённый статус из
+   `tasks.task.get`.
+8. **`clarify_client` без `missing_data`.** Если классификатор выбрал
+   `clarify_client`, но `missing_data` пуст, бессмысленный вопрос не отправляется:
+   кейс переводится в `error_manual_review` + `manual_review_items(other,
+   reason=missing_data_empty)`.
+9. **Ключи уточнений и повторов.** Первое уточнение из action engine:
+   `outbound:<case_id>:clarification`. Повторный dispatch того же уточнения не создаёт
+   новое исходящее. Повторное уточнение после ответа клиента (missing_data всё ещё не
+   пуст) отправляется классификатором с ключом
+   `outbound:<case_id>:clarification:<inbound_message.id>`. Ручное подтверждение
+   `clarify_client` после уже существующего уточнения использует
+   `outbound:<case_id>:clarification:mr:<manual_review_id>`.
+10. **Ответ на уточнение.** Если элемент валидации ссылается на кейс этой компании в
+    `awaiting_clarification`, сообщения привязываются к родителю (новый кейс не
+    создаётся). При пустом `missing_data` родитель становится `classified` +
+    `recommended_action=create_task`, создаётся
+    `case.dispatch(force_action=create_task, idempotency_key=case:<parent_id>:dispatch:clarify:<message_id>)`;
+    иначе — повторное уточнение и аудит `clarification_still_missing`. Если awaiting-
+    кейсов в чате несколько и цитата не совпала, срабатывает обычная группировка;
+    LLM должен указать `related_case_id`.
+11. **`append_to_case` для awaiting-родителя.** Штатно такие сообщения обрабатываются
+    в классификаторе; в action engine оставлен fallback: сообщения переносятся к
+    родителю, при пустом `missing_data` создаётся dispatch на задачу, иначе повторное
+    уточнение, дочерний кейс закрывается с `result_action=merged_to_parent`.
+12. **`inbound_messages.processing_status`.** `pending` (ждёт flush), `buffered` (в
+    обработке пакета), `classified`, `manual_review`, `filtered` (outbound/system/
+    system type/не групповой чат), `manual_review` для неизвестного чата/неактивной
+    компании. Старый топик `inbound_message.classify` сохранён для совместимости и
+    тестов, основной поток идёт через `chat.group.flush`.
+13. **Ошибки интеграций и шаблоны.** `BitrixPermanentError` и `WazzupPermanentError`
+    (4xx, Bitrix-ошибки вроде `USER_NOT_FOUND`/`TASK_NOT_FOUND`) сразу переводят outbox
+    в `dead`; сеть/таймаут/429/5xx — retry/backoff. Отсутствие активного шаблона —
+    `OutboundTemplateError`: retry → dead, аудит `outbound_template_missing` на каждой
+    неудачной попытке. При dead `case.dispatch` кейс получает
+    `error_manual_review` + один `integration_error`; при dead `outbound.send` —
+    `outbound_messages.status=failed`, аудит `outbound_failed`, один
+    `integration_error` на кейс. Для retry `outbound.send` текст ошибки сохраняется в
+    `outbound_messages.error`.
+14. **Идемпотентность исходящих.** Уникальный `outbound_messages.idempotency_key`
+    передаётся в Mock Wazzup; повтор с тем же ключом возвращает `200 duplicate` с тем
+    же `message_id`. Уже отправленное (`status=sent`) повторно не отправляется.
+    Подтверждение клиенту создаётся в той же транзакции, что и привязка задачи, и
+    только после успешного `tasks.task.add`/поиска существующей задачи.
+15. **Ручная проверка без кейса.** Элементы `chat_not_found`/`company_inactive`
+    (создаются из `raw_event` без `cases`) можно закрыть решением трекера без
+    `case.dispatch`; для `invalid_ai_output` и других кейсов без классификации
+    обязательны поля формы (класс, активные категория/подкатегория, допустимое
+    действие). Повторное решение по `resolved`-элементу не создаёт новый outbox.
+16. **Удаление в админке.** Если на запись есть ссылки, запись с `is_active`
+    деактивируется; `departments` (без `is_active`) при ссылках не удаляется;
+    `subcategories` при ссылках деактивируется. Для `routing_rules` проверяются
+    положительный `sla_minutes`, допустимый `priority`, существование категории,
+    принадлежность подкатегории категории и уникальность комбинации
+    `(company_id, category_id, subcategory_id)`.
+17. **Stub claim confidence.** Для явной претензии `StubLLM` возвращает `claim` с
+    confidence `0.92`, чтобы в `auto` решение `escalate_human` дошло до action engine
+    и попало в `manual_review_items(claim_high_risk)` (без задачи и без сообщения
+    клиенту). Неоднозначные просьбы остаются с confidence `0.45` → `low_confidence`.
+18. **`bitrix_crm_company_id`.** Seed добавляет демо-компании `romashka` в `settings`
+    ключ `bitrix_crm_company_id="1"`, если он не задан; при создании задачи
+    `UF_CRM_TASK=["CO:1"]`. Если ключ убрать — поле не передаётся.
+19. **Назначение `claim_high_risk`.** Руководитель берётся из
+    `departments.head_employee_id` отдела правила; если правила/руководителя нет —
+    первый активный сотрудник с ролью `manager` (приоритет `bitrix_user_id=103`).
+20. **Порог `confidence` в пакете.** Для `ai_runs` пакетного вызова сохраняется
+    среднее confidence валидных элементов (или `None`, если их нет); режим/порог
+    применяется к каждому элементу отдельно.
+
 ## Открытые вопросы из ТЗ
 
 1. **Дубль «ЭДО».** В ТЗ подкатегория «ЭДО: Отправка» (`edo.otpravka`) пересекается с

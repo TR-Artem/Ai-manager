@@ -85,6 +85,11 @@ class InboundMessage(UUIDPrimaryKeyMixin, Base):
         ),
         Index("ix_inbound_messages_case_id", "case_id"),
         Index("ix_inbound_messages_external_chat_id", "external_chat_id"),
+        Index(
+            "ix_inbound_messages_external_chat_id_processing_status",
+            "external_chat_id",
+            "processing_status",
+        ),
     )
 
     raw_event_id: Mapped[uuid.UUID] = mapped_column(
@@ -104,6 +109,9 @@ class InboundMessage(UUIDPrimaryKeyMixin, Base):
         default=MessageDirection.inbound,
     )
     message_type: Mapped[str] = mapped_column(String(32), nullable=False, default="text")
+    processing_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="pending", server_default="pending"
+    )
     text: Mapped[str | None] = mapped_column(Text, nullable=True)
     quote: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     attachments: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)

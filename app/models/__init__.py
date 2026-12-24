@@ -11,9 +11,11 @@ from app.models.messaging import (
     RawEvent,
 )
 from app.models.system import AuditLog, SystemSetting
+from app.models.user import AppUser
 
 __all__ = [
     "AiRun",
+    "AppUser",
     "AuditLog",
     "Case",
     "CaseMessage",

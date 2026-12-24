@@ -7,15 +7,17 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.sessions import SessionMiddleware
 
 from app.api.router import api_router
 from app.core.config import settings
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.web.router import web_router
+from app.web.utils import LoginRequired, PermissionDenied, render
 
 logger = logging.getLogger("app.main")
 
@@ -34,11 +36,27 @@ def create_app() -> FastAPI:
     )
 
     app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=settings.JWT_SECRET,
+        session_cookie=settings.SESSION_COOKIE_NAME,
+        max_age=14 * 24 * 60 * 60,
+        same_site="lax",
+        https_only=settings.SESSION_COOKIE_SECURE,
+    )
 
     app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
     app.include_router(api_router)
     app.include_router(web_router)
+
+    @app.exception_handler(LoginRequired)
+    async def login_required_handler(request: Request, exc: LoginRequired) -> RedirectResponse:
+        return RedirectResponse("/login", status_code=302)
+
+    @app.exception_handler(PermissionDenied)
+    async def permission_denied_handler(request: Request, exc: PermissionDenied):
+        return render(request, "forbidden.html", {"message": "Доступ запрещён"}, status_code=403)
 
     @app.exception_handler(StarletteHTTPException)
     async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:

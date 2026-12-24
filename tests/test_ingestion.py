@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -87,15 +88,25 @@ def test_known_active_telegram_chat_creates_message_and_classify_outbox(
     assert message.message_type == "text"
     assert message.text == "Здравствуйте, выставите счёт"
     assert message.sent_at is not None
+    assert message.processing_status == "pending"
 
+    chat = seeded_db.scalar(
+        select(Chat).where(Chat.channel == Channel.telegram, Chat.external_chat_id == "tg-demo-001")
+    )
+    assert chat is not None
     outbox = seeded_db.scalar(select(OutboxMessage))
     assert outbox is not None
-    assert outbox.topic == "inbound_message.classify"
-    assert outbox.aggregate_type == "inbound_message"
-    assert outbox.aggregate_id == message.id
-    assert outbox.idempotency_key == f"inbound_message:{message.id}:classify"
-    assert outbox.payload == {"inbound_message_id": str(message.id)}
+    assert outbox.topic == "chat.group.flush"
+    assert outbox.aggregate_type == "chat"
+    assert outbox.aggregate_id == chat.id
+    assert outbox.idempotency_key == f"chat:{chat.id}:group:{message.id}"
+    assert outbox.payload["chat_id"] == str(chat.id)
+    assert outbox.payload["company_id"] == str(chat.company_id)
+    assert outbox.payload["group_started_at"]
     assert outbox.status == OutboxStatus.pending
+    now = datetime.now(UTC)
+    assert outbox.next_attempt_at > now
+    assert outbox.next_attempt_at <= now + timedelta(seconds=60)
     audit = seeded_db.scalar(
         select(AuditLog).where(AuditLog.action == "inbound_message_queued_for_classification")
     )
@@ -121,7 +132,10 @@ def test_known_active_max_chat_created(seeded_db: Session) -> None:
     assert message is not None
     assert message.channel == Channel.max
     assert message.external_chat_id == "max-demo-001"
-    assert seeded_db.scalar(select(OutboxMessage)) is not None
+    assert message.processing_status == "pending"
+    outbox = seeded_db.scalar(select(OutboxMessage))
+    assert outbox is not None
+    assert outbox.topic == "chat.group.flush"
 
 
 def test_unknown_chat_creates_manual_review_once(seeded_db: Session) -> None:
@@ -145,6 +159,9 @@ def test_unknown_chat_creates_manual_review_once(seeded_db: Session) -> None:
     assert review.proposed_payload["chat_id"] == "tg-unknown"
     assert review.proposed_payload["message_id"] == "msg-unknown"
     assert review.proposed_payload["author"] == {"id": "client-1", "name": "Иван"}
+    message = seeded_db.scalar(select(InboundMessage))
+    assert message is not None
+    assert message.processing_status == "manual_review"
     assert seeded_db.scalars(select(OutboxMessage)).all() == []
     assert (
         seeded_db.scalar(select(AuditLog).where(AuditLog.action == "manual_review_created"))
@@ -179,6 +196,9 @@ def test_inactive_chat_or_company_goes_to_manual_review(seeded_db: Session) -> N
     review = seeded_db.scalar(select(ManualReviewItem))
     assert review is not None
     assert review.reason == ManualReviewReason.company_inactive
+    message = seeded_db.scalar(select(InboundMessage))
+    assert message is not None
+    assert message.processing_status == "manual_review"
     assert seeded_db.scalars(select(OutboxMessage)).all() == []
 
 
@@ -213,6 +233,7 @@ def test_outbound_message_filtered(seeded_db: Session) -> None:
     assert message is not None
     assert message.direction == MessageDirection.outbound
     assert message.case_id is None
+    assert message.processing_status == "filtered"
     assert seeded_db.scalars(select(OutboxMessage)).all() == []
     audit = seeded_db.scalar(select(AuditLog).where(AuditLog.action == "message_filtered"))
     assert audit is not None
@@ -241,6 +262,7 @@ def test_system_type_filtered(seeded_db: Session) -> None:
     message = seeded_db.scalar(select(InboundMessage))
     assert message is not None
     assert message.message_type == "system"
+    assert message.processing_status == "filtered"
     assert seeded_db.scalars(select(OutboxMessage)).all() == []
 
 
@@ -254,6 +276,9 @@ def test_private_chat_filtered(seeded_db: Session) -> None:
     audit = seeded_db.scalar(select(AuditLog).where(AuditLog.action == "message_filtered"))
     assert audit is not None
     assert audit.details["reason"] == "unsupported_chat_type"
+    message = seeded_db.scalar(select(InboundMessage))
+    assert message is not None
+    assert message.processing_status == "filtered"
     assert seeded_db.scalars(select(OutboxMessage)).all() == []
 
 

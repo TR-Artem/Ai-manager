@@ -88,30 +88,87 @@ class ClassificationResult(BaseModel):
         return self
 
 
+class BundleClassificationItem(ClassificationResult):
+    """Один элемент пакетной классификации: 12 полей + source_message_ids."""
+
+    source_message_ids: list[str]
+
+    @field_validator("source_message_ids", mode="before")
+    @classmethod
+    def _require_source_list(cls, value: Any) -> Any:
+        if not isinstance(value, list) or not value:
+            raise ValueError("source_message_ids должен быть непустым списком")
+        return value
+
+    @field_validator("source_message_ids")
+    @classmethod
+    def _validate_source_ids(cls, value: list[str]) -> list[str]:
+        if any(not isinstance(item, str) or not item.strip() for item in value):
+            raise ValueError("source_message_ids должен содержать непустые строки")
+        return _unique_strings(value)
+
+
+class BundleClassificationResult(BaseModel):
+    """Строгая обёртка пакетной классификации: ``{"requests": [...]}``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    requests: list[BundleClassificationItem] = Field(min_length=1)
+
+
+def _classification_properties() -> dict[str, Any]:
+    return {
+        "message_class": {
+            "type": "string",
+            "enum": [item.value for item in MessageClass],
+        },
+        "company_id": {"type": "string"},
+        "category": {"type": "string"},
+        "subcategory": {"type": "string"},
+        "summary": {"type": "string"},
+        "required_data": {"type": "array", "items": {"type": "string"}},
+        "missing_data": {"type": "array", "items": {"type": "string"}},
+        "urgency": {"type": "string", "enum": [item.value for item in Urgency]},
+        "confidence": {"type": "number"},
+        "related_case_id": {"type": ["string", "null"]},
+        "recommended_action": {
+            "type": "string",
+            "enum": [item.value for item in RecommendedAction],
+        },
+        "reason": {"type": "string"},
+    }
+
+
 def classification_json_schema() -> dict[str, Any]:
     """JSON Schema для OpenAI-compatible ``response_format`` (strict)."""
     return {
         "type": "object",
         "additionalProperties": False,
         "required": list(CLASSIFICATION_FIELDS),
+        "properties": _classification_properties(),
+    }
+
+
+def bundle_classification_json_schema() -> dict[str, Any]:
+    """JSON Schema пакетной классификации ``{"requests": [...]}``."""
+    item_properties = {
+        **_classification_properties(),
+        "source_message_ids": {"type": "array", "items": {"type": "string"}},
+    }
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["requests"],
         "properties": {
-            "message_class": {
-                "type": "string",
-                "enum": [item.value for item in MessageClass],
-            },
-            "company_id": {"type": "string"},
-            "category": {"type": "string"},
-            "subcategory": {"type": "string"},
-            "summary": {"type": "string"},
-            "required_data": {"type": "array", "items": {"type": "string"}},
-            "missing_data": {"type": "array", "items": {"type": "string"}},
-            "urgency": {"type": "string", "enum": [item.value for item in Urgency]},
-            "confidence": {"type": "number"},
-            "related_case_id": {"type": ["string", "null"]},
-            "recommended_action": {
-                "type": "string",
-                "enum": [item.value for item in RecommendedAction],
-            },
-            "reason": {"type": "string"},
+            "requests": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": [*CLASSIFICATION_FIELDS, "source_message_ids"],
+                    "properties": item_properties,
+                },
+            }
         },
     }
